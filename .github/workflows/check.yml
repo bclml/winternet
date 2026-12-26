@@ -24,3 +24,36 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libsodium-dev python3-cryptography
       - run: cmake -S hopcell/core -B build && cmake --build build --parallel
       - run: /usr/bin/python3 reference/try_tower.py build/hopcell_tower_lines
+      # HopCell's radio with texts and MeshCore. Skipped until that part of HopCell is on GitHub.
+      - run: |
+          if [ ! -e hopcell/core/include/hopcell/handset.h ]; then
+            echo "::warning::Skipped: this HopCell version has no texts yet, so the hub was not checked against it."
+            exit 0
+          fi
+          cmake -S hub/tests -B build-hub -DHOPCELL="$PWD/hopcell" && cmake --build build-hub --parallel
+          python3 hub/tests/try_hopcell.py build-hub/hopcell_lines
+  hub:
+    strategy:
+      matrix:
+        # The Python versions of Raspberry Pi OS 12 and 13, and the Pi's own kind of processor.
+        include:
+          - {on: ubuntu-latest, python: "3.11"}
+          - {on: ubuntu-24.04-arm, python: "3.13"}
+    runs-on: ${{ matrix.on }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python hub/tests/test_hub.py
+      - run: python hub/tests/test_service.py
+  hub-install:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: git archive --prefix=winternet-hub/ -o hub.tar.gz HEAD:hub && tar xzf hub.tar.gz
+      - run: sudo sh winternet-hub/install.sh
+      - run: python3 hub/tests/test_service.py --installed
+      - run: sudo sh winternet-hub/install.sh && systemctl is-active winternet-hub
+      - if: always()
+        run: journalctl -u winternet-hub --no-pager

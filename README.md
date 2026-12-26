@@ -12,13 +12,14 @@
 
 **It is meant to run on a [hub](HUB.md):** a small computer such as a Raspberry Pi, with the different radios plugged in. One per city may be enough where local repeaters already give coverage.
 
-This repository holds its **protocol**: what can connect, how it connects, how messages are relayed, and the rules. It belongs to no product. Anyone can build something that speaks it.
+This repository holds the hub program and the **protocol**: what can connect, how it connects, how messages are relayed, and the rules. It belongs to no product. Anyone can build something that speaks it.
 
-**This is an early draft of version 1.0.** Joining and the choice of path are tested in software. The message format is still a draft, and nothing has been tested over real radios. Winternet does not call 911.
+**This is an early draft of version 1.0.** The [hub program](hub/SETUP.md) can be downloaded and tried. It, joining and the choice of path are tested in software only: nothing has been tested over real radios. The message format is still a draft. Winternet does not call 911.
 
 | Document | What it answers |
 |---|---|
 | **[Hub](HUB.md)** | The box where the networks meet, and how many are needed |
+| **[Setting up a hub](hub/SETUP.md)** | How to install the hub program on a Raspberry Pi |
 | **[Connections](CONNECTIONS.md)** | What can connect, and what each connection can carry |
 | **[What could plug in](TECHNOLOGIES.md)** | A survey of other technologies, and which ones are ruled out |
 | **[Relaying](RELAY.md)** | How Winternet finds a path between different connections |

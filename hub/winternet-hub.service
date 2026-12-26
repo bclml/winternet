@@ -1,0 +1,26 @@
+[Unit]
+Description=Winternet hub, linking radio networks
+
+[Service]
+ExecStart=/usr/bin/python3 -m winternet_hub /etc/winternet-hub.toml
+WorkingDirectory=/opt/winternet-hub
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=5
+# 78 means that the settings need fixing, so starting again won't help.
+RestartPreventExitStatus=78
+
+# Its own user, who can use serial ports and little else.
+DynamicUser=yes
+SupplementaryGroups=dialout
+ProtectHome=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+
+# Never the internet: only this Pi and private network numbers.
+RestrictAddressFamilies=AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+
+[Install]
+WantedBy=multi-user.target

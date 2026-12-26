@@ -10,10 +10,10 @@ There are two ways onto Winternet:
 | Connection | How | Voice | Private messages | Status |
 |---|---|---|---|---|
 | **HaLow** (long-range WiFi) | Direct | Yes | Yes | First; part of HopCell |
-| **LoRa with MeshCore** | Gateway | No, too slow | Yes, MeshCore's own | First; part of HopCell |
+| **LoRa with MeshCore** | Gateway | No, too slow | Yes, MeshCore's own | First; part of HopCell and the [hub](hub/SETUP.md) |
 | **Network cable or fibre** | Direct | Yes | Yes | Planned |
 | **WiFi**, ordinary or with dishes | Direct | Yes | Yes | Planned |
-| **Ham radio** | Gateway | Not planned | **No, not allowed** | Planned |
+| **Ham radio** | Gateway | Not planned | **No, not allowed** | Written in the [hub](hub/SETUP.md), not tried on a real radio |
 | **Reticulum** | Gateway | No | See below | Planned |
 | **Meshtastic** | Gateway | No, too slow | See below | Planned |
 | **Sensors** | Gateway | No | Not needed | Later |

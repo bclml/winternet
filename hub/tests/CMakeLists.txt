@@ -1,0 +1,12 @@
+# Builds hopcell_lines. Use: cmake -S hub/tests -B build -DHOPCELL=<folder of the hopcell repository>
+cmake_minimum_required(VERSION 3.16)
+project(hub_against_hopcell CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_subdirectory("${HOPCELL}/core" hopcell EXCLUDE_FROM_ALL)
+if(SODIUM_DIR)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+endif()
+add_executable(hopcell_lines hopcell_lines.cpp)
+target_include_directories(hopcell_lines PRIVATE "${HOPCELL}/core/tests")
+target_link_libraries(hopcell_lines PRIVATE hopcell_core)
