@@ -4,7 +4,7 @@
 
 ## The idea
 
-A **relay** is any tower or gateway with two or more connections. Relays tell each other which connections they have and who they can reach. When a message arrives, the relay picks the best path that is **allowed** to carry it.
+A **relay** is any [hub](HUB.md), tower or gateway with two or more connections. Relays tell each other which connections they have and who they can reach. When a message arrives, the relay picks the best path that is **allowed** to carry it.
 
 ```
 Ana (HaLow) --> tower --LoRa--> tower --> ham gateway ~~~ ham gateway --> Ben (HaLow)

@@ -3,7 +3,7 @@
 There are two ways onto Winternet:
 
 - **Directly.** The device speaks the Winternet protocol and has its own key.
-- **Through a gateway.** The device stays as it is, on its own network. A gateway speaks both languages. The gateway has the key; the people behind it don't need one.
+- **Through a gateway.** The device stays as it is, on its own network. A gateway speaks both languages. A [hub](HUB.md) is one box with several gateways in it. The gateway has the key; the people behind it don't need one.
 
 ## Connections
 

@@ -10,12 +10,15 @@
  cable ----------+                       +--- Reticulum, Meshtastic, others
 ```
 
+**It is meant to run on a [hub](HUB.md):** a small computer such as a Raspberry Pi, with the different radios plugged in. One per city may be enough where local repeaters already give coverage.
+
 This repository holds its **protocol**: what can connect, how it connects, how messages are relayed, and the rules. It belongs to no product. Anyone can build something that speaks it.
 
 **This is an early draft, protocol version 1.** Joining and the choice of path are tested in software. The message format is still a draft, and nothing has been tested over real radios. Winternet does not call 911.
 
 | Document | What it answers |
 |---|---|
+| **[Hub](HUB.md)** | The box where the networks meet, and how many are needed |
 | **[Connections](CONNECTIONS.md)** | What can connect, and what each connection can carry |
 | **[Relaying](RELAY.md)** | How Winternet finds a path between different connections |
 | **[Joining](JOINING.md)** | How a radio or gateway connects: keys, messages and byte formats |
