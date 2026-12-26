@@ -1,0 +1,40 @@
+# Winternet
+
+**Winternet links different kinds of wireless connection into one network, separate from the regular internet.** Someone on long-range WiFi, someone on LoRa and someone on ham radio should all be able to reach each other. Each one connects with what they have, and Winternet works out how to relay the message.
+
+```
+ HaLow radios ---+                       +--- MeshCore radios (LoRa)
+                 |                       |
+ WiFi dishes ----+----   Winternet   ----+--- ham radio
+                 |                       |
+ cable ----------+                       +--- Reticulum, Meshtastic, others
+```
+
+This repository holds its **protocol**: what can connect, how it connects, how messages are relayed, and the rules. It belongs to no product. Anyone can build something that speaks it.
+
+**This is an early draft, protocol version 1.** Joining and the choice of path are tested in software. The message format is still a draft, and nothing has been tested over real radios. Winternet does not call 911.
+
+| Document | What it answers |
+|---|---|
+| **[Connections](CONNECTIONS.md)** | What can connect, and what each connection can carry |
+| **[Relaying](RELAY.md)** | How Winternet finds a path between different connections |
+| **[Joining](JOINING.md)** | How a radio or gateway connects: keys, messages and byte formats |
+| **[Rules](RULES.md)** | Who gets on, what they may do, and how emergencies and bans work |
+| **[Reference](reference/)** | A small Python version, to check your own against |
+
+## In short
+
+- **Any connection that helps may plug in, except the regular internet.**
+- **The sender doesn't pick a path.** Winternet does, and says beforehand whether voice, text or only readable text will get through.
+- **Every device that connects directly needs a key from an admin**, tied to that device. A banned one can't rejoin, even after it is wiped.
+- **Live voice is for admins, in emergencies only.** Everyone else sends recorded messages.
+
+## Who uses it
+
+[HopCell](https://github.com/bclml/hopcell) is the first set of radios and app being built for Winternet. It starts with HaLow and LoRa.
+
+Winternet is not affiliated with MeshCore, Meshtastic, Reticulum or any other project named here.
+
+## Licence
+
+[MIT](LICENSE)
