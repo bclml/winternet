@@ -14,7 +14,7 @@
 
 This repository holds its **protocol**: what can connect, how it connects, how messages are relayed, and the rules. It belongs to no product. Anyone can build something that speaks it.
 
-**This is an early draft, protocol version 1.** Joining and the choice of path are tested in software. The message format is still a draft, and nothing has been tested over real radios. Winternet does not call 911.
+**This is an early draft of version 1.0.** Joining and the choice of path are tested in software. The message format is still a draft, and nothing has been tested over real radios. Winternet does not call 911.
 
 | Document | What it answers |
 |---|---|
@@ -23,6 +23,7 @@ This repository holds its **protocol**: what can connect, how it connects, how m
 | **[What could plug in](TECHNOLOGIES.md)** | A survey of other technologies, and which ones are ruled out |
 | **[Relaying](RELAY.md)** | How Winternet finds a path between different connections |
 | **[Joining](JOINING.md)** | How a radio or gateway connects: keys, messages and byte formats |
+| **[Versions](VERSIONS.md)** | What 1.0, 2.0 and 3.0 add as faster radios arrive |
 | **[Rules](RULES.md)** | Who gets on, what they may do, and how emergencies and bans work |
 | **[Reference](reference/)** | A small Python version, to check your own against |
 
