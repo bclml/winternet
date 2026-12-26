@@ -41,7 +41,7 @@ A radio plugged in as an ordinary client would send everyone's messages under it
 | Two different networks | As a contact of their own, such as **Ben @ ham**, which the hub creates on the other network |
 
 - The hub creates such a contact only when someone asks for that person, so it doesn't fill the network with names.
-- This needs radio firmware that lets the hub send whole packets under more than one name. Whether each network allows that, and accepts it, must be tested.
+- This needs radio firmware that lets the hub send whole packets under more than one name. MeshCore publishes a [KISS modem firmware](https://docs.meshcore.io/kiss_modem_protocol/) that sends and receives raw packets, which looks like a fit. It must be tested, and Meshtastic has yet to be checked.
 - **The hub can read messages it converts** between two different networks. They aren't private from the hub's owner, and the sender must be told.
 
 ## Parts

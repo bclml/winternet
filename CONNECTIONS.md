@@ -17,10 +17,10 @@ There are two ways onto Winternet:
 | **Reticulum** | Gateway | No | See below | Planned |
 | **Meshtastic** | Gateway | No, too slow | See below | Planned |
 | **Sensors** | Gateway | No | Not needed | Later |
-| FRS, GMRS, satellite | - | - | - | Rules or outside dependence to be checked first |
+| FRS, GMRS, CB, company satellites | - | - | - | [Not suitable](TECHNOLOGIES.md#not-suitable) |
 | **Regular internet** | - | - | - | **Never** |
 
-"Planned" means nobody has built it yet.
+"Planned" means nobody has built it for Winternet yet. [What could plug in](TECHNOLOGIES.md) lists more candidates.
 
 ## What a connection must tell Winternet
 

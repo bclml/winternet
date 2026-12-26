@@ -20,6 +20,7 @@ This repository holds its **protocol**: what can connect, how it connects, how m
 |---|---|
 | **[Hub](HUB.md)** | The box where the networks meet, and how many are needed |
 | **[Connections](CONNECTIONS.md)** | What can connect, and what each connection can carry |
+| **[What could plug in](TECHNOLOGIES.md)** | A survey of other technologies, and which ones are ruled out |
 | **[Relaying](RELAY.md)** | How Winternet finds a path between different connections |
 | **[Joining](JOINING.md)** | How a radio or gateway connects: keys, messages and byte formats |
 | **[Rules](RULES.md)** | Who gets on, what they may do, and how emergencies and bans work |
