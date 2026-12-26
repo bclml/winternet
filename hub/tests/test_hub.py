@@ -187,6 +187,14 @@ class Holding(unittest.TestCase):
         w.run(30)
         self.assertEqual(hop.sent, ["Ana @ meshcore, 20 min ago: hello"])
 
+    def test_an_unplugged_radio_isnt_blamed_for_not_answering(self):
+        w = World("meshcore", "hopcell")
+        w.unplug(0)
+        w.unplug(1)
+        w.log.clear()
+        w.run(300)
+        self.assertEqual(w.log, [])
+
     def test_drops_what_is_too_old(self):
         w = World("meshcore", "hopcell")
         w.unplug(1)

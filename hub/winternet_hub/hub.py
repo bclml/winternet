@@ -72,6 +72,7 @@ class Hub:
         self._now, self.clock, self.chance = now, clock, chance
         self.now = now()
         self.out = {link: Outbox() for link in links}
+        self.open = set()  # links whose port is open
         self.known = {}    # messages and packets already relayed, and until when to remember them
         self.people = {}   # when each person's recent messages came
         networks = "|".join(sorted({re.escape(link.network) for link in links} | {"meshcore", "hopcell", "ham"}))
@@ -174,7 +175,8 @@ class Hub:
     def tick(self):
         self.now = self._now()
         for link in self.links:
-            link.tick()
+            if link in self.open:
+                link.tick()
             self._send(link)
         if len(self.known) > 5000 or len(self.people) > 1000:
             self.known = {k: t for k, t in self.known.items() if t > self.now}
@@ -221,9 +223,11 @@ class Hub:
     # Called by whatever opens the ports
 
     def opened(self, link):
+        self.open.add(link)
         link.opened()
 
     def closed(self, link):
+        self.open.discard(link)
         link.closed()
         if self.out[link].flying:
             self.done(link, Result.RETRY)

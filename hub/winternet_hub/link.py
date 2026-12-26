@@ -52,7 +52,7 @@ class Link:
         raise NotImplementedError
 
     def tick(self):
-        """Called several times a second."""
+        """Called several times a second while the port is open."""
 
     def send(self, text, stamp):
         """Send one text, no longer than max_bytes. `stamp` is when it was written, in seconds since 1970."""
