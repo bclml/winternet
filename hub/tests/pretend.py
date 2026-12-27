@@ -46,6 +46,8 @@ class Modem:
                     self.hw(0xF8, 1)
                 for other in self.nearby:
                     other.hear(f[1:])
+            elif f[0] != 6 or len(f) < 2:
+                continue  # the real one ignores these too
             elif f[1] == 0x09:
                 self.radio = f[2:12]
                 self.hw(0xF0)
