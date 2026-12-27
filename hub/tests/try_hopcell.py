@@ -6,7 +6,12 @@ from pretend import World
 from winternet_hub import meshcore
 from winternet_hub.contacts import Contacts
 
-program = subprocess.Popen([sys.argv.pop(1)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+def start():
+    return subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+
+program = start()
 
 
 def tell(line):
@@ -102,6 +107,9 @@ assert (flood, version, kind) == (True, 0, 5)
 assert meshcore.unlock(meshcore.PUBLIC_KEY, payload)[1] == "Ana: hello from C++"
 
 # One language. Zed has a MeshCore radio, Ana a HopCell one, and a ham has neither.
+program.stdin.close()
+program.wait()
+program = start()  # radios that have not announced themselves yet
 w = World("ham", "hopcell", "meshcore")
 tnc, modem = w.radios[0], w.radios[2]
 r = Radio(w, 1)
@@ -131,8 +139,7 @@ live.seen, live.sent = len(r.extra), 0
 live(8)
 if w.links[1].carries_packets:
     tell("@advert")
-    tell("@announce")
-    live(10)
+    live(80)  # Ana's radio announces itself within about a minute
     assert "@contact Ana" in r.extra, r.extra
     tell("@text Ana: for you only")
     live(20)

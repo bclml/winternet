@@ -40,7 +40,7 @@ A radio plugged in as an ordinary client would send everyone's messages under it
 | Networks that speak the same language, such as MeshCore and HopCell | Unchanged. The hub passes whole packets, so the sender's own name and encryption stay |
 | Networks that don't, such as ham radio | As a contact of their own, such as **VE7ABC**, which the hub creates on the other networks |
 
-**The hub's common language is MeshCore's.** HopCell radios speak it too, from the first version after 1.0.2.
+**The hub's common language is MeshCore's.** HopCell radios speak it too, from version 1.0.3.
 
 - The hub creates a contact only for hams it has heard, and announces each at most twice a day.
 - This needs radio firmware that lets the hub send whole packets under more than one name. MeshCore publishes a [KISS modem firmware](https://docs.meshcore.io/kiss_modem_protocol/) that sends and receives raw packets, which looks like a fit. The hub uses it. It must still be tested on a real radio, and Meshtastic has yet to be checked.
