@@ -1,5 +1,6 @@
 """A HopCell radio over USB, driven by the same typed lines a person would use."""
 import math
+import os
 import re
 
 from .link import Link, Result
@@ -7,6 +8,7 @@ from .link import Link, Result
 HEARD = re.compile(r"(\*\*\* )?\[Public - not private\] (.+?): (.*?)(?:  \(sent (\d+) minutes ago\))?$")
 VOICE = re.compile(r"voice message, \d+ seconds$")
 STATUS = re.compile(r"(radio|time|network key|tower) {2,}(.*)$")
+CLOCK_IS_SET = "/run/systemd/timesync/synchronized"  # there once the Pi has got the right time
 EARLIEST = 1767225600  # 2026-01-01. HopCell refuses earlier dates.
 # A group with this name would look the same as Public on the radio's screen.
 FALSE_PUBLIC = "group leave Public - not private\n"
@@ -103,11 +105,11 @@ class HopCellLink(Link):
         if what == "radio":
             self.wrong = "type its label number into the radio first" if "label not confirmed" in value else ""
         elif what == "time" and value == "not set":
-            if self.set["give_time"] and self.hub.clock() >= EARLIEST:
+            if (self.set["give_time"] or os.path.exists(CLOCK_IS_SET)) and self.hub.clock() >= EARLIEST:
                 self.write(f"time {int(self.hub.clock())}\n".encode())
                 self.wrong = self.wrong or "giving the radio the time"
             else:
-                self.wrong = self.wrong or "the radio doesn't know the time. See give_time in the settings"
+                self.wrong = self.wrong or "the radio doesn't know the time, and this Pi isn't sure of it. See MORE.md"
         elif what == "network key" and value != "saved":
             self.wrong = self.wrong or "the radio has no network key yet. Ask an admin"
         elif what == "tower":

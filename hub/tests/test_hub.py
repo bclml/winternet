@@ -3,14 +3,17 @@ import hashlib
 import os
 import random
 import tempfile
+import types
 import unittest
 
 from pretend import START, Clock, HopCell, Modem, Tnc, World  # noqa: F401
-from winternet_hub import aes, ham, kiss, meshcore
+from winternet_hub import aes, ham, hopcell, kiss, meshcore
 from winternet_hub.hub import cut
 from winternet_hub.link import Result, SettingsError
+from winternet_hub.question import Question
 from winternet_hub.settings import load
 
+hopcell.CLOCK_IS_SET = "/nowhere"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -480,12 +483,30 @@ class Settings(unittest.TestCase):
                 f.write(text)
             return load(path)
 
-    def test_the_file_that_comes_with_it_is_good_and_everything_is_off(self):
-        links, notes, hold = load(os.path.join(HERE, "..", "winternet-hub.toml"))
-        self.assertEqual((links, len(notes), hold), ([], 3, 1))
+    def test_the_file_that_comes_with_it_finds_radios_by_itself(self):
+        links, notes, hold, make = load(os.path.join(HERE, "..", "winternet-hub.toml"))
+        self.assertEqual((links, notes, hold), ([], [], 1))
+        self.assertEqual([make(k, "x").name for k in ("meshcore", "meshcore", "hopcell")], ["meshcore", "meshcore 2", "hopcell"])
+
+    def test_a_call_sign_is_all_that_ham_needs(self):
+        links, _, _, make = self.load('callsign = "ve7aaa"\nchannel = "#test"')
+        self.assertEqual((links[0].callsign, links[0].address()), ("VE7AAA", ("tcp", "127.0.0.1", 8001)))
+        self.assertEqual(make("meshcore", "x").key, meshcore.channel_key("#test"))
+        for bad in ('callsign = "HELLO"', 'channel = "Family"'):
+            self.assertRaises(SettingsError, self.load, bad)
+
+    def test_a_radio_is_known_by_its_answer(self):
+        for radio, kind in ((Modem, "meshcore"), (HopCell, "hopcell"), (Tnc, None)):
+            q = Question("x")
+            q.hub = types.SimpleNamespace(now=0)
+            r = radio(q.read)
+            q.write = r.feed
+            q.tick()
+            self.assertEqual(q.kind, kind)
+            self.assertEqual(getattr(r, "sent", []), [])
 
     def test_good(self):
-        links, notes, _ = self.load('[[link]]\ntype="meshcore"\nport="/dev/a"\n[[link]]\ntype="meshcore"\nname="north"\nport="/dev/b"\n'
+        links, notes, _, _ = self.load('[[link]]\ntype="meshcore"\nport="/dev/a"\n[[link]]\ntype="meshcore"\nname="north"\nport="/dev/b"\n'
                                     '[[link]]\ntype="ham"\n')
         self.assertEqual([x.name for x in links], ["meshcore", "north"])
         self.assertEqual(notes, ["ham: off, because no callsign is set"])

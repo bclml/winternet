@@ -80,6 +80,12 @@ class Hub:
         for link in links:
             link.hub = self
 
+    def add(self, link):
+        """A radio was plugged in while the hub was running."""
+        link.hub = self
+        self.links.append(link)
+        self.out[link] = Outbox()
+
     def _new(self, key, seconds=KEEP):
         """True the first time. Remembers it either way."""
         new = self.known.get(key, 0) <= self.now
@@ -229,5 +235,5 @@ class Hub:
     def closed(self, link):
         self.open.discard(link)
         link.closed()
-        if self.out[link].flying:
+        if link in self.out and self.out[link].flying:
             self.done(link, Result.RETRY)

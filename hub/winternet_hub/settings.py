@@ -5,7 +5,7 @@ import tomllib
 from .ham import HamLink
 from .hopcell import HopCellLink
 from .link import SettingsError
-from .meshcore import MeshCoreLink
+from .meshcore import MeshCoreLink, channel_key
 
 KINDS = {kind.network: kind for kind in (MeshCoreLink, HopCellLink, HamLink)}
 
@@ -26,7 +26,8 @@ def _check(where, given, allowed):
 
 
 def load(path):
-    """(links that are on, notes about those that are off, hours to hold messages)"""
+    """(links, notes about those that are off, hours to hold messages, what makes a link for a radio
+    that is plugged in). The last is None if the file lists the links itself."""
     try:
         with open(path, "rb") as f:
             data = tomllib.load(f)
@@ -35,7 +36,7 @@ def load(path):
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
         raise SettingsError(f"{path} is not written correctly: {e}") from None
     given = data.pop("link", [])
-    top = _check("settings", data, {"hold_hours": 1})
+    top = _check("settings", data, {"callsign": "", "channel": "Public", "hold_hours": 1})
     if not 0 <= top["hold_hours"] <= 24:
         raise SettingsError("settings: hold_hours must be 0 to 24.")
     if type(given) is not list or not all(type(s) is dict for s in given):
@@ -63,4 +64,20 @@ def load(path):
             raise SettingsError(f"{name}: another link already uses the same port.")
         ports.add(link.address())
         links.append(link)
-    return links, notes, top["hold_hours"]
+    if links:
+        return links, notes, top["hold_hours"], None
+
+    count = {}
+
+    def make(kind, port):
+        count[kind] = count.get(kind, 0) + 1
+        name = kind if count[kind] == 1 else f"{kind} {count[kind]}"
+        given = {"channel": top["channel"]} if kind == "meshcore" else {}
+        return KINDS[kind](name, {**KINDS[kind].settings, **given, "port": port})
+
+    try:
+        channel_key(top["channel"])
+        ham = HamLink("ham", {**HamLink.settings, "callsign": top["callsign"]})
+    except SettingsError as e:
+        raise SettingsError(f"settings: {e}") from None
+    return [] if ham.off() else [ham], [], top["hold_hours"], make

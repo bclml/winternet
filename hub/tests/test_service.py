@@ -1,7 +1,7 @@
 """The whole program, as it runs on the Pi, with pretend radios on real ports. Linux only.
 
 Run: python tests/test_service.py
-With --installed it checks the service that install.sh set up, instead of starting the program itself."""
+With --find nothing is in the settings. With --installed it checks the service that install.sh set up, instead of starting the program itself."""
 import os
 import pty
 import socket
@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import tty
+import types
 
 from pretend import HopCell, Modem, Tnc
 
@@ -60,7 +61,7 @@ def wait(what, seconds=40):
 
 installed = "--installed" in sys.argv
 mesh, hop, tnc = Usb(Modem), Usb(HopCell), Direwolf()
-settings = f"""
+listed = f"""
 [[link]]
 type = "ham"
 callsign = "VE7AAA"
@@ -72,7 +73,14 @@ port = "{mesh.path}"
 messages_per_minute = 60
 """
 if not installed:  # the installed service has its own user, who can't open this user's pretend USB ports
-    settings += f'[[link]]\ntype = "hopcell"\nport = "{hop.path}"\nmessages_per_minute = 60\n'
+    listed += f'[[link]]\ntype = "hopcell"\nport = "{hop.path}"\nmessages_per_minute = 60\n'
+find = "--find" in sys.argv  # radios are found by themselves, with nothing in the settings
+settings = "" if find else listed
+places = tempfile.TemporaryDirectory()
+if find:
+    for i, usb in enumerate((mesh, hop, Usb(lambda to_hub: types.SimpleNamespace(feed=lambda data: None)))):
+        os.symlink(usb.path, os.path.join(places.name, f"radio{i}"))
+    os.environ["WINTERNET_HUB_PORTS"] = places.name + "/*"
 if installed:
     subprocess.run(["sudo", "tee", "/etc/winternet-hub.toml"], input=settings.encode(), stdout=subprocess.DEVNULL, check=True)
     subprocess.run(["sudo", "chmod", "666", mesh.path], check=True)
@@ -93,6 +101,24 @@ def hopcell_reached_both(): return all("Ben @ hopcell: hello" in t for t in (tnc
 def direwolf_connected_again(): return tnc.visits == 2
 def late_text_reached_ham(): return "Ana @ meshcore: late" in tnc.radio.texts()
 
+
+if find:
+    def meshcore_reached_hopcell(): return "Ana @ meshcore: hello" in hop.radio.sent
+    def hopcell_reached_meshcore(): return "Ben @ hopcell: hello" in mesh.radio.texts()
+    def both_found(): return mesh.radio.radio[:4] == (910525000).to_bytes(4, "little") and hop.radio.commands.count("status") > 1
+    try:
+        wait(both_found)
+        time.sleep(1)
+        mesh.radio.says("Ana: hello")
+        hop.radio.says("Ben", "hello")
+        wait(meshcore_reached_hopcell)
+        wait(hopcell_reached_meshcore)
+        program.terminate()
+        assert program.wait(5) == 0
+    finally:
+        program.kill()
+    print("Good: the hub found the radios by itself.")
+    sys.exit()
 
 try:
     wait(direwolf_connected)

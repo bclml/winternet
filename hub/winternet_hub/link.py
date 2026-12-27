@@ -1,4 +1,4 @@
-"""What every kind of link has in common. To add a new kind, see "Adding a kind of link" in SETUP.md."""
+"""What every kind of link has in common. To add a new kind, see "Adding a kind of link" in MORE.md."""
 from enum import Enum
 
 

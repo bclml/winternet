@@ -87,7 +87,7 @@ class HopCell:
         *lines, self.buffer = (self.buffer + data).split(b"\n")
         for line in lines:
             if line.strip():
-                self.command(line.decode().strip())
+                self.command(line.decode("utf-8", "replace").strip())
 
     def command(self, line):
         self.commands.append(line)

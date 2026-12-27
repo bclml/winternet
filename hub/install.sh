@@ -21,6 +21,12 @@ if [ -e /etc/winternet-hub.toml ]; then
   echo "Your settings in /etc/winternet-hub.toml were kept."
 else
   install -m 644 winternet-hub.toml /etc/winternet-hub.toml
+  if [ -t 0 ]; then
+    printf "Ham radio call sign (no ham radio? just press Enter): "
+    read -r call
+    call=$(printf %s "$call" | tr -cd 'A-Za-z0-9-')
+    sed -i "s/^callsign = \"\"/callsign = \"$call\"/" /etc/winternet-hub.toml
+  fi
 fi
 install -m 644 winternet-hub.service /etc/systemd/system/winternet-hub.service
 systemctl daemon-reload
@@ -28,8 +34,9 @@ systemctl enable winternet-hub
 
 if (cd /opt/winternet-hub && PYTHONDONTWRITEBYTECODE=1 python3 -m winternet_hub --check); then
   systemctl restart winternet-hub
-  echo "The hub is running. To watch it: journalctl -u winternet-hub -f"
+  echo
+  echo "Done. Plug in your radios. To watch: journalctl -u winternet-hub -f"
 else
-  echo "Installed. Now fill in the settings:  sudo nano /etc/winternet-hub.toml"
-  echo "Then start it:                        sudo systemctl restart winternet-hub"
+  echo "Fix that with: sudo nano /etc/winternet-hub.toml   then run this again."
+  exit 1
 fi

@@ -1,43 +1,4 @@
-# Settings for the Winternet hub. SETUP.md explains them.
-# A link is off until its port (or, for ham, its callsign) is filled in. A hub needs at least two.
-# To find a radio's port, plug it in and type: ls /dev/serial/by-id/
-# After a change, type: sudo systemctl restart winternet-hub
+# The hub finds your radios by itself. You can leave this file as it is.
 
-hold_hours = 1              # how long to keep a message for a radio that is unplugged or out of reach, up to 24
-
-
-# --- MeshCore: a RAK4631 with MeshCore's "KISS modem" firmware ---
-[[link]]
-type = "meshcore"
-port = ""                   # such as "/dev/serial/by-id/usb-RAKwireless_..."
-channel = "Public"          # or a channel anyone can join by name, such as "#winternet"
-messages_per_minute = 6     # the most texts from other networks
-airtime_percent = 10        # the most of the time it may transmit
-
-# These must match the MeshCore radios around you. Only 902000 to 928000 kHz is allowed.
-khz = 910525
-bandwidth_hz = 62500
-spreading = 7
-coding = 5
-power_dbm = 22
-
-
-# --- HopCell: a HopCell radio that has already joined a HopCell network ---
-[[link]]
-type = "hopcell"
-port = ""
-messages_per_minute = 10
-give_time = false           # true: tell the radio the time when it doesn't know. Only if this Pi's clock is always right
-other_hubs = []             # names of other Winternet hubs' HopCell radios, such as ["North hub"]
-
-
-# --- Ham radio: needs a certified ham who is responsible for it. Read SETUP.md before turning it on ---
-[[link]]
-type = "ham"
-callsign = ""               # the operator's own. Sent with every message
-address = "127.0.0.1"       # where Direwolf runs. This Pi, or a number on your own network
-tcp_port = 8001
-port = ""                   # for a modem on a USB port instead of Direwolf
-speed = 9600                # for a modem on a USB port
-messages_per_minute = 4
-other_hubs = []             # call signs of other Winternet hubs, such as ["VE7AAA-1"]
+callsign = ""         # only for ham radio: your call sign
+channel = "Public"    # the MeshCore channel to link
