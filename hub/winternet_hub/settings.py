@@ -72,7 +72,7 @@ def load(path):
     def make(kind, port):
         count[kind] = count.get(kind, 0) + 1
         name = kind if count[kind] == 1 else f"{kind} {count[kind]}"
-        given = {"channel": top["channel"]} if kind == "meshcore" else {}
+        given = {"channel": top["channel"]} if "channel" in KINDS[kind].settings else {}
         return KINDS[kind](name, {**KINDS[kind].settings, **given, "port": port})
 
     try:

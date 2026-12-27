@@ -55,6 +55,6 @@ jobs:
       - run: git archive --prefix=winternet-hub/ -o hub.tar.gz HEAD:hub && tar xzf hub.tar.gz
       - run: sudo sh winternet-hub/install.sh
       - run: python3 hub/tests/test_service.py --installed
-      - run: sudo sh winternet-hub/install.sh && systemctl is-active winternet-hub
+      - run: sudo sh winternet-hub/install.sh && systemctl is-active winternet-hub && sudo grep -q VE7BBB /var/lib/private/winternet-hub/contacts.json
       - if: always()
         run: journalctl -u winternet-hub --no-pager

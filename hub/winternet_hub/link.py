@@ -21,7 +21,7 @@ class Link:
     network = ""             # what kind of network it is
     max_bytes = 0            # the longest text it carries, including who it is from
     shows_time = False       # its texts carry the time they were written
-    carries_packets = False  # whole packets may pass to another link of the same kind
+    carries_packets = False  # carries whole MeshCore packets, so names and locked messages pass unchanged
     settings = {"port": "", "messages_per_minute": 6}  # every setting, with its default
 
     def __init__(self, name, settings):
@@ -56,6 +56,10 @@ class Link:
     def send(self, text, stamp):
         """Send one text, no longer than max_bytes. `stamp` is when it was written, in seconds since 1970."""
         raise NotImplementedError
+
+    def send_packet(self, packet):
+        """Pass on a whole MeshCore packet, if carries_packets. False if it can't go now."""
+        return False
 
     def problem(self, text):
         """Tell the person who runs the hub what is wrong, once. "" means that all is well."""

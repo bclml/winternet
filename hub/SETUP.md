@@ -1,14 +1,14 @@
 # Set up a hub
 
-A hub is a Raspberry Pi with radios plugged in. What people say in public on one radio network, people on the others can read.
+A hub is a Raspberry Pi with radios plugged in. It translates, so people on different radio networks can talk to each other.
 
 **Not tried on real radios yet.** It does not call 911.
 
-1. **Prepare the MeshCore radio (RAK4631).** Download [meshcore-radio-rak4631.uf2](https://github.com/bclml/winternet/releases/download/hub-v0.3.0/meshcore-radio-rak4631.uf2) on your computer. Plug the radio in and press its button twice, quickly. A drive appears. Copy the file onto it.
-2. **Install the hub.** Download [winternet-hub-0.3.0.tar.gz](https://github.com/bclml/winternet/releases/download/hub-v0.3.0/winternet-hub-0.3.0.tar.gz), copy it to the Pi, and type this on the Pi:
+1. **Prepare the MeshCore radio (RAK4631).** Download [meshcore-radio-rak4631.uf2](https://github.com/bclml/winternet/releases/download/hub-v0.4.0/meshcore-radio-rak4631.uf2) on your computer. Plug the radio in and press its button twice, quickly. A drive appears. Copy the file onto it.
+2. **Install the hub.** Download [winternet-hub-0.4.0.tar.gz](https://github.com/bclml/winternet/releases/download/hub-v0.4.0/winternet-hub-0.4.0.tar.gz), copy it to the Pi, and type this on the Pi:
 
    ```sh
-   tar xzf winternet-hub-0.3.0.tar.gz
+   tar xzf winternet-hub-0.4.0.tar.gz
    cd winternet-hub
    sudo sh install.sh
    ```
@@ -25,7 +25,8 @@ That's it. Send a message on MeshCore's Public channel, and HopCell people see `
 
 **Good to know**
 - Everyone nearby on MeshCore's Public channel is included, so ask them first.
-- Private messages are never converted. The hub can read the public ones.
+- **Contacts and direct messages** also work between MeshCore and HopCell, and stay locked: the hub can't read them. This needs a HopCell version newer than 1.0.1. Older ones get public messages only, with the hub's name in front.
+- **Ham radio can't be private.** Hams show up as contacts too, but the hub warns people before their first message to one.
 - Take the Pi off the internet once it works.
 - The HopCell radio must already be on a HopCell network.
 

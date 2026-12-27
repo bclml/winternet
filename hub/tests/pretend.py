@@ -1,11 +1,13 @@
 """Pretend radios, and a pretend clock, so that hours pass in moments."""
+import hashlib
 import os
 import struct
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from winternet_hub import ham, hopcell, kiss, meshcore  # noqa: E402
+from winternet_hub import curve, ham, hopcell, kiss, meshcore  # noqa: E402
+from winternet_hub.contacts import Contacts  # noqa: E402
 from winternet_hub.hub import Hub  # noqa: E402
 
 START = 1800000000
@@ -80,6 +82,7 @@ class HopCell:
     def __init__(self, to_hub):
         self.to_hub, self.buffer = to_hub, b""
         self.sent, self.commands = [], []
+        self.packets = None  # what it was given, if this version carries packets
         self.label = self.time = self.key = self.tower = self.answers = True
 
     def print(self, line):
@@ -107,6 +110,12 @@ class HopCell:
             self.print("Time set.")
         elif word == "group":
             self.print("Nobody by that name. Type: people")
+        elif word == "packets" and self.packets is not None:
+            self.print("Packets are on.")
+        elif word == "packet" and self.packets is not None:
+            if self.tower:
+                self.packets.append(bytes.fromhex(rest))
+            self.print("Packet sent." if self.tower else "Packet not sent.")
         elif word == "public":
             assert 1 <= len(rest.encode()) <= 133, rest
             if not self.tower:
@@ -120,6 +129,57 @@ class HopCell:
 
     def says(self, name, text):
         self.print(f"[Public - not private] {name}: {text}")
+
+
+class NewHopCell(HopCell):
+    """A version that carries whole MeshCore packets."""
+
+    def __init__(self, to_hub):
+        super().__init__(to_hub)
+        self.packets = []
+
+    def hear(self, packet):
+        self.print("packet " + packet.hex())
+
+
+class Person:
+    """Someone with an ordinary MeshCore radio. `hear` hands a packet to the hub's radio."""
+
+    def __init__(self, name, hear, seed=None):
+        self.name, self.hear, self.key, self.stamp = name, hear, curve.Key((seed or name.encode()).ljust(32, b"-")), START
+
+    def announce(self, name=None, spoil=False):
+        self.stamp += 1
+        about = b"\x81" + (name or self.name).encode()
+        start = self.key.public + struct.pack("<I", self.stamp)
+        sign = self.key.sign(start + about)
+        self.hear(meshcore.build(meshcore.ADVERT, None, start + (bytes(64) if spoil else sign) + about))
+
+    def writes(self, to, text, stamp=None, attempt=0, route=None):
+        """Returns what confirms it."""
+        self.stamp += 1
+        plain = struct.pack("<IB", stamp or self.stamp, attempt) + text.encode()
+        self.send(meshcore.PRIVATE_TEXT, to, plain, route)
+        return hashlib.sha256(plain + self.key.public).digest()[:4]
+
+    def send(self, kind, to, plain, route=None):
+        self.hear(meshcore.build(kind, route, to[:1] + self.key.public[:1] + meshcore.seal(self.key.shared(to), plain)))
+
+    def opened(self, packets, by):
+        """What this person can unlock from `by`: (kind, contents, route)."""
+        out = []
+        for p in map(meshcore.parse, packets):
+            if p.kind in (meshcore.PRIVATE_TEXT, meshcore.PATH) and p.payload[:2] == self.key.public[:1] + by[:1]:
+                plain = meshcore.unseal(self.key.shared(by), p.payload[2:])
+                out += [(p.kind, plain, None if p.flood else p.route)] if plain else []
+        return out
+
+    def letters(self, packets, by):
+        return [plain[5:].rstrip(b"\0").decode() for kind, plain, _ in self.opened(packets, by) if kind == meshcore.PRIVATE_TEXT]
+
+    def confirms(self, plain, by):
+        text = plain[5:].split(b"\0")[0]
+        self.hear(meshcore.build(meshcore.ACK, None, hashlib.sha256(plain[:5 + len(text)] + by).digest()[:4]))
 
 
 class Tnc:
@@ -144,13 +204,14 @@ class Tnc:
 
 KINDS = {"meshcore": (meshcore.MeshCoreLink, Modem, {"port": "x"}),
          "hopcell": (hopcell.HopCellLink, HopCell, {"port": "x"}),
+         "new hopcell": (hopcell.HopCellLink, NewHopCell, {"port": "x"}),
          "ham": (ham.HamLink, Tnc, {"callsign": "VE7AAA"})}
 
 
 class World:
     """A hub with pretend radios. World("meshcore", ("ham", {...})) makes one radio for each."""
 
-    def __init__(self, *kinds, clock=None, **options):
+    def __init__(self, *kinds, clock=None, contacts=None, **options):
         self.clock, self.log, self.links, self.radios = clock or Clock(), [], [], []
         self.plugged = {}
         for i, k in enumerate(kinds):
@@ -164,6 +225,8 @@ class World:
             link.write = lambda data, link=link, r=r: self.plugged[link] and r.feed(bytes(data))
         self.hub = Hub(self.links, log=self.log.append, now=lambda: self.clock.t, clock=lambda: START + self.clock.t,
                        **{"chance": lambda: 0.5, **options})
+        radio = next((link for link in self.links if link.network == "ham"), None)
+        self.hub.contacts = Contacts(self.hub, radio, contacts) if radio else None
         for i in range(len(self.links)):
             self.plug(i)
         self.run(6)

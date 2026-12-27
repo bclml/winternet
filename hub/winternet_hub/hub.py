@@ -7,6 +7,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from .link import Result
+from .meshcore import parse
 
 KEEP = 600           # how long messages are remembered, so repeats and loops die out
 REPEAT = 60          # the same words from the same person within this time are one message
@@ -87,6 +88,7 @@ class Hub:
         self.known = {}    # messages and packets already relayed, and until when to remember them
         self.said = {}     # "name: words", the link they came from, and until when to remember them
         self.people = {}   # when each person's recent messages came
+        self.contacts = None  # see contacts.py. Set if there is a ham link
         for link in links:
             link.hub = self
 
@@ -111,14 +113,17 @@ class Hub:
 
     # In
 
-    def heard_text(self, link, sender, text, stamp=None, minutes_old=0, urgent=False):
-        """A public text arrived. `stamp` is the time inside it, if that network puts one there."""
+    def heard_text(self, link, sender, text, stamp=None, minutes_old=0, urgent=False, passed=()):
+        """A public text arrived. `stamp` is the time inside it, if that network puts one there.
+        `passed` are the links that already have it as a whole packet."""
         sender, text = shorten(clean(sender), LONGEST_NAME) or "unknown", clean(text)
         if not text:
             return
         said = f"{sender}: {text}"
         for x in (said, *endings(said)):
             self._cancel(link, x)
+        if self.contacts and link is self.contacts.ham and self.contacts.from_ham(sender, text):
+            return
         # Another hub's copy has the same words, after that hub's own name on some networks. The
         # same words again on the network they first came from are a new message.
         if self._heard_on(said) not in (None, link) or any(self._heard_on(x) for x in endings(said)):
@@ -141,9 +146,8 @@ class Hub:
             return
         message = Text(sender, link, text, stamp or self.clock() - minutes_old * 60, self.now - minutes_old * 60, urgent)
         for other in self.links:
-            if other is link or other.carries_packets and link.carries_packets and other.network == link.network:
-                continue  # the whole packet goes there instead
-            self._queue(other, message)
+            if other is not link and other not in passed:
+                self.queue(other, message)
 
     def _too_many(self, person):
         recent = [t for t in self.people.get(person, []) if t > self.now - 60]
@@ -157,7 +161,7 @@ class Hub:
         head = f"{sender}: " + ("" if link.shows_time else AGE)
         return cut(text, link.max_bytes - len(head.encode()))
 
-    def _queue(self, link, m):
+    def queue(self, link, m):
         w = Waiting(m, self._parts(link, m.sender, m.text), self.now)
         box = self.out[link]
         if m.urgent:
@@ -176,24 +180,36 @@ class Hub:
             if w.next == 0 and w is not self.out[link].flying and said in [f"{m.sender}: {t}" for t in [m.text, *w.parts]]:
                 self.out[link].waiting.remove(w)
 
-    def heard_packet(self, link, packet, parsed):
-        """A whole packet arrived. Passes it on unchanged, and returns True if it is new."""
+    def heard_packet(self, link, packet, parsed, said):
+        """A whole packet arrived. Passes it on unchanged, and returns the links that took it, or None
+        if it isn't new. `said` is what it says, if it is a public text."""
         if not self._new_packet(packet, parsed):
-            return False
-        for other in self.links:
-            if other is not link and other.carries_packets and other.network == link.network and other.up:
-                other.send_packet(packet)
-        return True
+            return None
+        first = self._heard_on(said)  # that network has these words already
+        passed = {other for other in self.packet_links() if other not in (link, first) and other.send_packet(packet)}
+        if self.contacts:
+            self.contacts.heard(link, packet)
+        return passed
+
+    def packet_links(self):
+        return [link for link in self.links if link.carries_packets and link.up]
 
     def _new_packet(self, packet, parsed):
-        flood, _, kind, payload = parsed
+        flood, _, kind, payload, _ = parsed
         # Repeaters add themselves to a flooded packet, so only its contents are compared. Any other
         # packet has a route in it that shrinks at each step, and every step may have to cross.
         return self._new((kind, payload)) if flood else self._new(packet, 30)
 
+    def send_packet(self, packet):
+        """The hub's own packet, to every link that carries them."""
+        self.sent_packet(packet)
+        for link in self.packet_links():
+            link.send_packet(packet)
+
     def sent_packet(self, packet):
         """The hub made this packet itself, so it needn't pass it on when a repeater repeats it."""
-        self._new((packet[0] >> 2 & 15, packet[2:]))
+        flood, _, kind, payload, _ = parse(packet)
+        self._new((kind, payload)) if flood else self._new(packet, 30)
 
     # Out
 
@@ -203,6 +219,8 @@ class Hub:
             if link in self.open:
                 link.tick()
             self._send(link)
+        if self.contacts:
+            self.contacts.tick()
         if max(len(self.known), len(self.said)) > 5000 or len(self.people) > 1000:
             self.known = {k: t for k, t in self.known.items() if t > self.now}
             self.said = {k: v for k, v in self.said.items() if v[1] > self.now}

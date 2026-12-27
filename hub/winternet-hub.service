@@ -12,6 +12,7 @@ RestartPreventExitStatus=78
 
 # Its own user, who can use serial ports and little else.
 DynamicUser=yes
+StateDirectory=winternet-hub
 SupplementaryGroups=dialout
 ProtectHome=yes
 NoNewPrivileges=yes

@@ -4,6 +4,7 @@ import os
 import re
 
 from .link import Link, Result
+from .meshcore import ADVERT, PERSON, ROOM, channel_key, channel_packet, hear, parse
 
 HEARD = re.compile(r"(\*\*\* )?\[Public - not private\] (.+?): (.*?)(?:  \(sent (\d+) minutes ago\))?$")
 VOICE = re.compile(r"voice message, \d+ seconds$")
@@ -11,16 +12,19 @@ STATUS = re.compile(r"(radio|time|network key|tower) {2,}(.*)$")
 CLOCK_IS_SET = "/run/systemd/timesync/synchronized"  # there once the Pi has got the right time
 EARLIEST = 1767225600  # 2026-01-01. HopCell refuses earlier dates.
 # A group with this name would look the same as Public on the radio's screen.
+PACKETS_A_MINUTE = 18  # a HopCell tower drops more than 20 from one radio
 FALSE_PUBLIC = "group leave Public - not private\n"
 
 
 class HopCellLink(Link):
     network = "hopcell"
     max_bytes = 133
-    settings = {**Link.settings, "messages_per_minute": 10, "give_time": False, "other_hubs": []}
+    settings = {**Link.settings, "channel": "Public", "messages_per_minute": 10, "give_time": False, "other_hubs": []}
 
     def __init__(self, name, settings):
         super().__init__(name, settings)
+        self.key = channel_key(settings["channel"])
+        self.room, self.room_at = PACKETS_A_MINUTE, 0
         self._reset()
 
     def _reset(self):
@@ -30,6 +34,9 @@ class HopCellLink(Link):
         self.started = False
         self.wrong = ""
         self.sending = None  # give up at
+        # Newer HopCell radios carry whole MeshCore packets. An older one only takes texts, which then
+        # have this radio's name in front.
+        self.carries_packets = self.shows_time = False
 
     def opened(self):
         self._reset()
@@ -40,7 +47,30 @@ class HopCellLink(Link):
 
     def send(self, text, stamp):
         self.sending = self.hub.now + 60
-        self.write(b"public " + text.encode() + b"\n")
+        if not self.carries_packets:
+            self.write(b"public " + text.encode() + b"\n")
+            return
+        packet = channel_packet(self.key, text, stamp)
+        self.hub.sent_packet(packet)
+        if not self._write_packet(packet):
+            self._done(Result.RETRY)
+
+    def send_packet(self, packet):
+        p = parse(packet)
+        if p.kind == ADVERT and len(p.payload) > 100 and p.payload[100] & 15 not in (PERSON, ROOM):
+            return False  # repeaters are of no use here
+        if not p.flood and p.route[0] & 63:
+            return False  # it has further to go on the other side
+        return self._write_packet(packet)
+
+    def _write_packet(self, packet):
+        self.room = min(PACKETS_A_MINUTE, self.room + (self.hub.now - self.room_at) * PACKETS_A_MINUTE / 60)
+        self.room_at = self.hub.now
+        if self.room < 1:
+            return False
+        self.room -= 1
+        self.write(b"packet " + packet.hex().encode() + b"\n")
+        return True
 
     def _done(self, result):
         if self.sending:
@@ -61,7 +91,7 @@ class HopCellLink(Link):
             self._done(Result.SENT)  # the radio took it, and keeps trying by itself
         if now - self.asked >= (30 if self.up else 5):
             self.asked = now
-            self.write(b"\n" + (b"" if self.started else FALSE_PUBLIC.encode()) + b"status\n")
+            self.write(b"\n" + (b"" if self.started else FALSE_PUBLIC.encode()) + b"packets on\nstatus\n")
             self.started = True
 
     def read(self, data):
@@ -78,6 +108,12 @@ class HopCellLink(Link):
             if self.ready and not VOICE.match(text):
                 self.hub.heard_text(self, sender, text, minutes_old=int(minutes or 0), urgent=bool(urgent))
             return
+        if line.startswith("packet "):
+            try:
+                hear(self, bytes.fromhex(line[7:]))
+            except ValueError:
+                pass  # cut short
+            return
         status = STATUS.match(line)
         if status:
             self._status(*status.groups())
@@ -91,7 +127,11 @@ class HopCellLink(Link):
             self._down("no HopCell tower in range")
         elif line in ("Set the time first.", "You need a network key first.") or line.startswith("Not sent. Too many"):
             self._down(line)
-        elif line == "Sent to everyone.":
+        elif line == "Packets are on.":
+            self.carries_packets = self.shows_time = True
+        elif line == "Packet not sent.":
+            self._down("no HopCell tower in range")
+        elif line in ("Sent to everyone.", "Packet sent."):
             self._done(Result.SENT)
         elif line.startswith("The tower is busy.") and self.sending:
             self.sending = self.hub.now + 60

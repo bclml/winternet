@@ -1,6 +1,6 @@
 # The Winternet hub
 
-**Status:** a first version you can [download and set up](hub/SETUP.md). It repeats public text between MeshCore, HopCell and ham radio. **It has only been tested with pretend radios, not real ones.** The rest of this page is the plan, and says what isn't built yet.
+**Status:** a first version you can [download and set up](hub/SETUP.md). It carries public and direct messages between MeshCore, HopCell and ham radio. **It has only been tested with pretend radios, not real ones.** The rest of this page is the plan, and says what isn't built yet.
 
 A hub is a small computer, such as a **Raspberry Pi**, with several radios plugged in. It is where the different networks meet. People keep the radio and app they already have.
 
@@ -37,12 +37,12 @@ A radio plugged in as an ordinary client would send everyone's messages under it
 
 | Between | How the sender appears |
 |---|---|
-| The same network on two hubs, such as MeshCore to MeshCore | Unchanged. The hub passes whole packets, so the sender's own name and encryption stay |
-| Two different networks | As a contact of their own, such as **Ben**, which the hub creates on the other network |
+| Networks that speak the same language, such as MeshCore and HopCell | Unchanged. The hub passes whole packets, so the sender's own name and encryption stay |
+| Networks that don't, such as ham radio | As a contact of their own, such as **VE7ABC**, which the hub creates on the other networks |
 
-**Not built yet:** contacts. The first version puts the name in front of each public message instead, as in `Ben: hello`.
+**The hub's common language is MeshCore's.** HopCell radios speak it too, from the first version after 1.0.1.
 
-- The hub creates such a contact only when someone asks for that person, so it doesn't fill the network with names.
+- The hub creates a contact only for hams it has heard, and announces each at most twice a day.
 - This needs radio firmware that lets the hub send whole packets under more than one name. MeshCore publishes a [KISS modem firmware](https://docs.meshcore.io/kiss_modem_protocol/) that sends and receives raw packets, which looks like a fit. The hub uses it. It must still be tested on a real radio, and Meshtastic has yet to be checked.
 - **The hub can read messages it converts** between two different networks. They aren't private from the hub's owner, and the sender must be told.
 
@@ -69,7 +69,7 @@ The hub needs its own key from an admin, like any gateway. Its owner is responsi
 
 1. A hub in software, with pretend radios. **Done**
 2. MeshCore and HopCell by USB: one readable channel shared between them. **Written, not tried on real radios**
-3. Private messages and contacts on the other network
+3. Private messages and contacts on the other network. **Written, not tried on real radios**
 4. A second hub, and a link between the two
 5. Ham radio, after asking the regulator. **Written, not tried on real radios**
 6. HaLow and voice

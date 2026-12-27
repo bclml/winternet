@@ -63,7 +63,7 @@ The installer asks for your call sign. The hub then uses [Direwolf](https://gith
 - A certified ham must be responsible for it. The hub sends that person's call sign with every message.
 - Use a frequency above 29.5 MHz. Below that, the operator must approve each message from someone without the right certificate, and the hub can't ask.
 - Don't use the APRS frequency, 144.390 MHz.
-- Only public text goes out, never anything encrypted.
+- Nothing encrypted ever goes out. That is not allowed on ham radio.
 - When looking for radios, the hub briefly opens each new USB port. Unplug a push-to-talk cable, or turn that radio off, while you plug in others.
 
 In `direwolf.conf` you need your sound device, your push-to-talk method and these lines. Leave out every `IG...` line, because those use the internet.
@@ -76,18 +76,30 @@ KISSPORT 8001
 
 Hams reach the hub by sending an unnumbered (UI) text packet addressed to `WNET`. The hub ignores all other packets.
 
+### Hams as contacts
+
+- After a ham is heard, they appear as a contact on MeshCore and HopCell, under their call sign.
+- The first time someone writes to them, the hub answers that ham radio is public and sends nothing. If the person writes again, it goes out as `Ana: @VE7ABC hello`.
+- A ham writes to one person with `@Ana hello`. This works if the hub has heard exactly one Ana. If it knows nobody by that name, or more than one, **the message goes to everyone**.
+- "Delivered" means that it reached the hub. Nobody can tell whether the ham heard it.
+- Anyone can pretend to be a ham contact, just as anyone can use a false call sign on the air. The contact's key is made from the call sign, so that every hub shows the same one.
+- The hub remembers the names and public keys of people it has heard, in `/var/lib/winternet-hub`.
+
 ## What the hub does with messages
 
+- Passes whole MeshCore packets between its MeshCore and HopCell radios, unchanged. Private messages and private channels stay locked, and the hub can't read them.
 - Shows the sender's own name: `VE7ABC: hello`. It doesn't show which network they are on, and it can't check names from MeshCore or ham radio, because those networks don't.
 - Cuts long messages into numbered parts. HopCell takes 133 bytes at a time, names included.
 - Drops repeats. Two hubs in one city can work side by side.
 - Limits each person to 6 messages a minute.
 - Puts HopCell emergency texts first.
-- Passes whole packets, private ones included, unchanged and unread between two MeshCore radios. This is for two areas or two settings that can't hear each other. Add a second `[[link]]` with `type = "meshcore"` and a `name`.
+- Can also join two MeshCore areas or settings that can't hear each other. Add a second `[[link]]` with `type = "meshcore"` and a `name`.
 
 ## What it can't do yet
 
-- Voice, private messages between different networks, and contacts that you can answer directly.
+- Voice.
+- Carry direct messages to HopCell 1.0.1 or older. It has no way to take them from a hub.
+- Hold a private message for someone out of reach. Their app shows that it wasn't delivered.
 - Check a key from an admin. For now, anyone can run a hub.
 - Keep waiting messages through a restart.
 - Tell apart two identical messages from one name within a minute, or on two networks within 10 minutes. The second is dropped.
@@ -96,7 +108,7 @@ Hams reach the hub by sending an unnumbered (UI) text packet addressed to `WNET`
 
 ```sh
 sudo systemctl disable --now winternet-hub
-sudo rm -r /opt/winternet-hub /etc/systemd/system/winternet-hub.service /etc/winternet-hub.toml
+sudo rm -r /opt/winternet-hub /etc/systemd/system/winternet-hub.service /etc/winternet-hub.toml /var/lib/private/winternet-hub /var/lib/winternet-hub
 ```
 
 ## For developers

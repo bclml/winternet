@@ -6,8 +6,8 @@ import tempfile
 import types
 import unittest
 
-from pretend import START, Clock, HopCell, Modem, Tnc, World  # noqa: F401
-from winternet_hub import aes, ham, hopcell, kiss, meshcore
+from pretend import START, Clock, HopCell, Modem, Person, Tnc, World  # noqa: F401
+from winternet_hub import aes, curve, ham, hopcell, kiss, meshcore
 from winternet_hub.hub import cut
 from winternet_hub.link import Result, SettingsError
 from winternet_hub.question import Question
@@ -338,6 +338,258 @@ class MeshCore(unittest.TestCase):
         used = sum(meshcore.airtime(len(p), w.links[1].set) for _, _, p in w.radios[1].air)
         self.assertLess(used, 600 * 0.10 + 7)
         self.assertGreater(used, 600 * 0.08)
+
+
+class OneLanguage(unittest.TestCase):
+    """HopCell radios that carry MeshCore packets, and hams as contacts."""
+
+    def world(self, **options):
+        w = World("meshcore", "new hopcell", "ham", **options)
+        w.ana = Person("Ana", w.radios[0].hear)
+        w.ham = curve.Key(hashlib.sha256(b"winternet ham contact: VE7BBB").digest()).public
+        w.air = lambda: [p for _, _, p in w.radios[0].air]
+        return w
+
+    def test_keys_match_the_published_examples(self):
+        key = curve.Key(bytes.fromhex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"))
+        self.assertEqual(key.public.hex(), "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c")
+        self.assertEqual(key.sign(b"\x72").hex()[:32], "92a009a9f0d4cab8720e820b5f642540")
+        self.assertTrue(curve.signed_by(key.public, b"\x72", key.sign(b"\x72")))
+        self.assertFalse(curve.signed_by(key.public, b"\x73", key.sign(b"\x72")))
+        self.assertIsNone(key.shared(b"\xff" * 32))
+
+    def test_private_and_public_packets_pass_unchanged(self):
+        w = World("meshcore", "new hopcell")
+        mesh, hop = w.radios
+        ben = curve.Key(b"b" * 32).public
+        Person("Ana", mesh.hear).writes(ben, "secret")
+        Person("Ben", hop.hear).writes(ben, "also secret")
+        mesh.says("Ana: hi all")
+        w.run(30)
+        self.assertEqual(len(hop.packets), 2)
+        self.assertEqual(meshcore.unlock(meshcore.PUBLIC_KEY, meshcore.parse(hop.packets[1]).payload)[1], "Ana: hi all")
+        self.assertEqual(len(mesh.air), 1)
+        self.assertEqual(hop.sent, [])  # nothing under the hub's own name
+        self.assertFalse(any("secret" in x for x in w.log))
+
+    def test_ham_text_reaches_hopcell_under_its_own_name(self):
+        w = self.world()
+        w.radios[2].says("VE7BBB", "hello")
+        w.run(30)
+        texts = [meshcore.unlock(meshcore.PUBLIC_KEY, meshcore.parse(p).payload) for p in w.radios[1].packets]
+        self.assertEqual([t[1] for t in texts if t], ["VE7BBB: hello"])
+        self.assertEqual(w.radios[1].sent, [])
+
+    def test_a_public_text_waits_for_the_tower(self):
+        w = self.world()
+        hop = w.radios[1]
+        hop.tower = False
+        w.run(40)
+        w.radios[0].says("Ana: hi", START + 40)
+        w.run(60)
+        self.assertEqual(hop.packets, [])
+        hop.tower = True
+        w.run(60)
+        self.assertEqual([meshcore.unlock(meshcore.PUBLIC_KEY, meshcore.parse(p).payload) for p in hop.packets], [(START + 40, "Ana: hi")])
+
+    def test_two_hubs_dont_repeat_hopcells_own_public_texts(self):
+        clock = Clock()
+        worlds = [World("meshcore", "new hopcell", clock=clock) for _ in range(2)]
+        worlds[0].radios[0].nearby = [worlds[1].radios[0]]
+        worlds[1].radios[0].nearby = [worlds[0].radios[0]]
+        for w in worlds:
+            w.radios[1].says("Ben", "hi")
+        for _ in range(120):
+            clock.t += 0.25
+            for w in worlds:
+                w.hub.tick()
+        self.assertEqual([w.radios[1].packets for w in worlds], [[], []])
+
+    def test_only_useful_packets_go_to_hopcell_and_not_too_many(self):
+        w = World("meshcore", "new hopcell")
+        mesh, hop = w.radios
+        repeater = bytes([0x11, 0]) + bytes(100) + b"\x82Hill"
+        mesh.hear(repeater)
+        mesh.hear(bytes([0x0A, 1, 5]) + bytes(20))  # still has a repeater to pass
+        mesh.hear(bytes([0x0A, 0]) + bytes(20))     # the last step
+        w.run(5)
+        self.assertEqual(hop.packets, [bytes([0x0A, 0]) + bytes(20)])
+        for i in range(300):
+            mesh.hear(bytes([0x09, 0]) + i.to_bytes(4, "big") + bytes(20))
+            w.run(1)
+        self.assertLessEqual(len(hop.packets), 5 * 18 + 19)
+        self.assertGreater(len(hop.packets), 80)
+
+    def test_a_ham_becomes_a_contact_on_both(self):
+        w = self.world()
+        for _ in range(3):
+            w.radios[2].says("VE7BBB", "hello")
+            w.run(100)
+        for packets in (w.air(), w.radios[1].packets):
+            adverts = [p.payload for p in map(meshcore.parse, packets) if p.kind == meshcore.ADVERT]
+            self.assertEqual(len(adverts), 1)
+            a = adverts[0]
+            self.assertEqual((a[:32], a[100:]), (w.ham, b"\x81VE7BBB"))
+            self.assertTrue(curve.signed_by(w.ham, a[:36] + a[100:], a[36:100]))
+
+    def agree(self, w):
+        """Ana writes to the ham, is warned, and her radio confirms the warning."""
+        w.radios[2].says("VE7BBB", "hello")
+        w.ana.announce()
+        w.run(10)
+        w.ana.writes(w.ham, "are you there?")
+        w.run(10)
+        warning = [x for x in w.ana.opened(w.air(), w.ham) if x[0] == meshcore.PRIVATE_TEXT]
+        self.assertTrue(warning[0][1][5:].startswith(b"Not sent yet."))
+        w.ana.confirms(warning[0][1], w.ham)
+        w.run(5)
+
+    def test_a_person_is_warned_first_then_reaches_the_ham(self):
+        w = self.world()
+        self.agree(w)
+        self.assertEqual(w.radios[2].texts(), [])
+        ack = w.ana.writes(w.ham, "are you there? yes, OK")
+        w.run(30)
+        self.assertEqual(w.radios[2].texts(), ["Ana: @VE7BBB are you there? yes, OK"])
+        paths = [plain for kind, plain, _ in w.ana.opened(w.air(), w.ham) if kind == meshcore.PATH]
+        self.assertEqual(paths[-1][:6], b"\0\x03" + ack)
+        self.assertFalse(any("are you" in x for x in w.log))
+
+    def test_trying_again_by_itself_doesnt_count_as_a_yes(self):
+        w = self.world()
+        w.radios[2].says("VE7BBB", "hello")
+        w.ana.announce()
+        w.run(10)
+        for attempt in range(4):
+            w.ana.writes(w.ham, "secret", stamp=START + 50, attempt=attempt)
+            w.run(6)
+        self.assertEqual(w.radios[2].texts(), [])
+
+    def test_not_confirmed_when_the_ham_radio_is_off(self):
+        w = self.world()
+        self.agree(w)
+        w.unplug(2)
+        before = len(w.air())
+        w.ana.writes(w.ham, "hi")
+        w.run(30)
+        self.assertEqual(w.ana.opened(w.air()[before:], w.ham), [])
+
+    def test_a_ham_writes_to_one_person(self):
+        for start in ("@Ana ", "@ana: ", "@[Ana] "):
+            w = self.world()
+            w.ana.announce()
+            w.radios[2].says("VE7BBB", start + "hi")
+            w.run(8)
+            self.assertEqual(w.ana.letters(w.air(), w.ham), ["hi"])
+            self.assertEqual((w.radios[0].texts(), w.radios[1].sent), ([], []))
+            w.ana.confirms(w.ana.opened(w.air(), w.ham)[0][1], w.ham)
+            w.run(120)
+            self.assertEqual(w.ana.letters(w.air(), w.ham), ["hi"])
+            self.assertEqual(w.radios[2].texts(), [])
+
+    def test_the_ham_is_told_if_nobody_confirms(self):
+        w = self.world()
+        w.ana.announce()
+        w.radios[2].says("VE7BBB", "@Ana hi")
+        w.run(120)
+        self.assertEqual(len(w.ana.letters(w.air(), w.ham)), 4)
+        self.assertEqual(w.radios[2].texts(), ["Hub: @VE7BBB Ana didn't confirm: hi"])
+
+    def test_a_shorter_way_is_used_and_given_up(self):
+        w = self.world()
+        w.ana.announce()
+        w.radios[2].says("VE7BBB", "@Ana hi")
+        w.run(8)
+        w.ana.send(meshcore.PATH, w.ham, b"\x02\x07\x08\xff1234")
+        w.run(5)
+        self.assertEqual(w.ana.opened(w.air(), w.ham)[-1][2], b"\x02\x07\x08")  # the hub's own way back, sent along it
+        w.run(60)
+        routes = [r for kind, _, r in w.ana.opened(w.air(), w.ham) if kind == meshcore.PRIVATE_TEXT]
+        self.assertEqual(routes, [None, b"\x02\x07\x08", None, None])
+
+    def test_two_people_with_one_name_and_false_announcements(self):
+        w = self.world()
+        w.ana.announce(spoil=True)
+        w.radios[2].says("VE7BBB", "@Ana one")
+        w.run(10)
+        self.assertEqual(w.radios[0].texts(), ["VE7BBB: @Ana one"])  # nobody by that name, so it is public
+        w.ana.announce()
+        Person("Ana", w.radios[0].hear, b"other").announce()
+        w.radios[2].says("VE7BBB", "@Ana two")
+        w.run(15)
+        self.assertEqual(w.ana.letters(w.air(), w.ham), [])
+
+    def test_messages_between_hams_and_from_other_hubs_stay_on_ham(self):
+        w = self.world()
+        w.radios[2].says("VE7BBB", "@VE7CCC hi")
+        w.radios[2].says("VE7HUB", "Ana: @VE7CCC-7 hi")
+        w.run(30)
+        self.assertEqual((w.radios[0].texts(), w.radios[1].packets), ([], []))
+
+    def test_two_hubs_send_it_once(self):
+        clock = Clock()
+        worlds = [self.world(clock=clock, chance=lambda n=n: n) for n in (0.1, 0.9)]
+        a, b = (w.radios[0] for w in worlds)
+        a.nearby, b.nearby = [b], [a]
+
+        def both(seconds):
+            for _ in range(seconds * 4):
+                clock.t += 0.25
+                for w in worlds:
+                    w.hub.tick()
+        ana = Person("Ana", lambda p: [r.hear(p) for r in (a, b)])
+        ana.announce()
+        for w in worlds:
+            w.radios[2].says("VE7BBB", "@Ana hi")
+        both(8)
+        air = [p for w in worlds for p in w.air()]
+        self.assertEqual(ana.letters(air, worlds[0].ham), ["hi"])
+        ana.confirms(ana.opened(air, worlds[0].ham)[0][1], worlds[0].ham)
+        both(120)
+        self.assertEqual(ana.letters([p for w in worlds for p in w.air()], worlds[0].ham), ["hi"])
+        # The warning comes from one hub, and both know that she has seen it.
+        ana.writes(worlds[0].ham, "first")
+        both(8)
+        air = [p for w in worlds for p in w.air()]
+        warnings = [x for x in ana.opened(air, worlds[0].ham) if x[1][5:].startswith(b"Not sent")]
+        self.assertEqual(len(warnings), 1)
+        ana.confirms(warnings[0][1], worlds[0].ham)
+        both(5)
+        self.assertTrue(all(w.hub.contacts.people[ana.key.public]["agreed"] for w in worlds))
+
+    def test_contacts_survive_a_restart_and_a_broken_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "contacts.json")
+            w = self.world(contacts=path)
+            self.agree(w)
+            w.hub.contacts.save()
+            w = self.world(contacts=path)
+            w.ana.stamp += 100
+            w.ana.writes(w.ham, "still there?")
+            w.run(20)
+            self.assertEqual(w.radios[2].texts(), ["Ana: @VE7BBB still there?"])
+            for bad in ("", "[]", '{"people": {"zz": 1}, "hams": {}}'):
+                with open(path, "w") as f:
+                    f.write(bad)
+                self.assertEqual(self.world(contacts=path).hub.contacts.people, {})
+
+    def test_changed_and_random_packets_do_no_harm(self):
+        w, rng = self.world(), random.Random(7)
+        self.agree(w)
+        real = []
+        ana = Person("Ana", real.append)
+        ana.announce()
+        ana.writes(w.ham, "x" * 100)
+        ana.send(meshcore.PATH, w.ham, b"\x02\x07\x08\xff1234")
+        ana.send(meshcore.PATH, w.ham, b"\x3f")
+        for i in range(400):
+            p = bytearray(real[i % len(real)])
+            p[rng.randrange(len(p))] ^= rng.randrange(1, 256)
+            w.radios[i % 2].hear(bytes(p[:rng.randrange(1, len(p) + 1)] if i % 3 == 0 else p))
+        for line in ("packet", "packet zz", "packet 0", "packet " + "00" * 300):
+            w.radios[1].print(line)
+        w.run(30)
+        self.assertEqual(w.radios[2].texts(), [])
 
 
 class Hubs(unittest.TestCase):

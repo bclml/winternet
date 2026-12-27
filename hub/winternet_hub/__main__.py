@@ -3,6 +3,7 @@ import signal
 import sys
 
 from . import VERSION, ports
+from .contacts import Contacts
 from .hub import Hub
 from .link import SettingsError
 from .settings import load
@@ -43,7 +44,14 @@ def main(args):
     running = [True]
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: running.clear())
-    ports.run(Hub(links, hold, say), lambda: running, finder)
+    hub = Hub(links, hold, say)
+    ham = next((link for link in links if link.network == "ham"), None)
+    if ham:
+        folder = os.environ.get("STATE_DIRECTORY")  # systemd makes it
+        hub.contacts = Contacts(hub, ham, folder and os.path.join(folder, "contacts.json"))
+    ports.run(hub, lambda: running, finder)
+    if ham:
+        hub.contacts.save()
     say("Stopped.")
     return 0
 
