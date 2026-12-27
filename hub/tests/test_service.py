@@ -94,17 +94,17 @@ else:
 
 
 def direwolf_connected(): return tnc.link
-def ham_reached_meshcore(): return "VE7BBB @ ham: hello" in mesh.radio.texts()
-def ham_reached_hopcell(): return "VE7BBB @ ham: hello" in hop.radio.sent
-def meshcore_reached_ham(): return "Ana @ meshcore: hello" in tnc.radio.texts()
-def hopcell_reached_both(): return all("Ben @ hopcell: hello" in t for t in (tnc.radio.texts(), mesh.radio.texts()))
+def ham_reached_meshcore(): return "VE7BBB: hello" in mesh.radio.texts()
+def ham_reached_hopcell(): return "VE7BBB: hello" in hop.radio.sent
+def meshcore_reached_ham(): return "Ana: hello" in tnc.radio.texts()
+def hopcell_reached_both(): return all("Ben: hello" in t for t in (tnc.radio.texts(), mesh.radio.texts()))
 def direwolf_connected_again(): return tnc.visits == 2
-def late_text_reached_ham(): return "Ana @ meshcore: late" in tnc.radio.texts()
+def late_text_reached_ham(): return "Ana: late" in tnc.radio.texts()
 
 
 if find:
-    def meshcore_reached_hopcell(): return "Ana @ meshcore: hello" in hop.radio.sent
-    def hopcell_reached_meshcore(): return "Ben @ hopcell: hello" in mesh.radio.texts()
+    def meshcore_reached_hopcell(): return "Ana: hello" in hop.radio.sent
+    def hopcell_reached_meshcore(): return "Ben: hello" in mesh.radio.texts()
     def both_found(): return mesh.radio.radio[:4] == (910525000).to_bytes(4, "little") and hop.radio.commands.count("status") > 1
     try:
         wait(both_found)

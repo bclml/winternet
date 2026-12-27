@@ -74,9 +74,9 @@ class Relaying(unittest.TestCase):
         hop.says("Ben", "from the valley")
         tnc.says("VE7BBB", "from the shack")
         w.run(60)
-        self.assertEqual(sorted(mesh.texts()), ["Ben @ hopcell: from the valley", "VE7BBB @ ham: from the shack"])
-        self.assertEqual(sorted(hop.sent), ["Ana @ meshcore: from the hill", "VE7BBB @ ham: from the shack"])
-        self.assertEqual(sorted(tnc.texts()), ["Ana @ meshcore: from the hill", "Ben @ hopcell: from the valley"])
+        self.assertEqual(sorted(mesh.texts()), ["Ben: from the valley", "VE7BBB: from the shack"])
+        self.assertEqual(sorted(hop.sent), ["Ana: from the hill", "VE7BBB: from the shack"])
+        self.assertEqual(sorted(tnc.texts()), ["Ana: from the hill", "Ben: from the valley"])
 
     def test_repeats_are_dropped_but_a_second_message_is_not(self):
         w = World("meshcore", "hopcell")
@@ -85,8 +85,9 @@ class Relaying(unittest.TestCase):
         for path in (b"", b"\x01", b"\x01\x02"):  # as heard from three repeaters
             mesh.hear(bytes([0x15, len(path)]) + path + payload)
         w.run(30)
-        self.assertEqual(hop.sent, ["Ana @ meshcore: ok"])
-        mesh.says("Ana: ok", START + 40)
+        self.assertEqual(hop.sent, ["Ana: ok"])
+        w.run(60)
+        mesh.says("Ana: ok", START + 90)
         w.run(30)
         self.assertEqual(len(hop.sent), 2)
 
@@ -95,7 +96,7 @@ class Relaying(unittest.TestCase):
         for call in ("VE7BBB", "VE7BBB", "VE7AAA"):  # the last is the hub itself
             w.radios[0].says(call, "hi")
         w.run(30)
-        self.assertEqual(w.radios[1].sent, ["VE7BBB @ ham: hi"])
+        self.assertEqual(w.radios[1].sent, ["VE7BBB: hi"])
 
     def test_only_packets_for_the_hub_come_from_ham(self):
         w = World("ham", "hopcell")
@@ -127,7 +128,7 @@ class Relaying(unittest.TestCase):
         w = World("meshcore", "hopcell")
         w.radios[0].says("Mal: hi\nowner 00\r\nname Bad\u2028x")
         w.run(30)
-        self.assertEqual(w.radios[1].sent, ["Mal @ meshcore: hi owner 00  name Bad x"])
+        self.assertEqual(w.radios[1].sent, ["Mal: hi owner 00  name Bad x"])
         self.assertFalse([c for c in w.radios[1].commands if c.split()[0] in ("owner", "name")])
 
     def test_long_text_is_cut_for_hopcell(self):
@@ -138,7 +139,7 @@ class Relaying(unittest.TestCase):
         sent = w.radios[1].sent
         self.assertEqual(len(sent), 2)
         self.assertTrue(sent[0].endswith("(1/2)") and sent[1].endswith("(2/2)"))
-        self.assertTrue(all(s.startswith("Ana @ meshcore: ") for s in sent))
+        self.assertTrue(all(s.startswith("Ana: ") for s in sent))
 
     def test_rate_is_limited(self):
         w = World("meshcore", ("hopcell", {"messages_per_minute": 4}))
@@ -156,7 +157,7 @@ class Relaying(unittest.TestCase):
         w.radios[0].says("Ana: hello")
         w.run(120)
         self.assertEqual(len(w.radios[1].sent), 7)
-        self.assertIn("Ana @ meshcore: hello", w.radios[1].sent)
+        self.assertIn("Ana: hello", w.radios[1].sent)
 
     def test_queue_has_an_end(self):
         w = World("meshcore", "hopcell")
@@ -167,7 +168,7 @@ class Relaying(unittest.TestCase):
         self.assertEqual(len(w.hub.out[w.links[1]].waiting), 100)
         w.plug(1)
         w.run(900)
-        self.assertEqual(w.radios[1].sent[-1].split(" ")[0], "P149")
+        self.assertEqual(w.radios[1].sent[-1].split(" ")[0].strip(":"), "P149")
 
     def test_emergency_goes_first(self):
         w = World("hopcell", ("ham", {"messages_per_minute": 1}))
@@ -175,7 +176,7 @@ class Relaying(unittest.TestCase):
             w.radios[0].says(f"P{i}", "chat")
         w.radios[0].print("*** [Public - not private] Ana: EMERGENCY. Ana needs help.")
         w.run(5)
-        self.assertEqual(w.radios[1].texts(), ["Ana @ hopcell: EMERGENCY. Ana needs help."])
+        self.assertEqual(w.radios[1].texts(), ["Ana: EMERGENCY. Ana needs help."])
 
 
 class Holding(unittest.TestCase):
@@ -188,7 +189,7 @@ class Holding(unittest.TestCase):
         self.assertEqual(hop.sent, [])
         w.plug(1)
         w.run(30)
-        self.assertEqual(hop.sent, ["Ana @ meshcore, 20 min ago: hello"])
+        self.assertEqual(hop.sent, ["Ana (20 min ago): hello"])
 
     def test_an_unplugged_radio_isnt_blamed_for_not_answering(self):
         w = World("meshcore", "hopcell")
@@ -217,7 +218,7 @@ class Holding(unittest.TestCase):
         self.assertIn("hopcell1: no HopCell tower in range", w.log)
         hop.tower = True
         w.run(60)
-        self.assertEqual(hop.sent, ["Ana @ meshcore: hello"])
+        self.assertEqual(hop.sent, ["Ana: hello"])
 
     def test_unplugged_in_the_middle_of_a_long_message(self):
         w = World("meshcore", ("hopcell", {"messages_per_minute": 6}))
@@ -258,7 +259,7 @@ class MeshCore(unittest.TestCase):
         self.assertIn("meshcore0: the radio isn't answering, or won't take its settings", w.log)
         mesh.feed = feed
         w.run(60)
-        self.assertEqual(mesh.texts(), ["Ben @ hopcell: one"])
+        self.assertEqual(mesh.texts(), ["Ben: one"])
 
     def test_deaf_radio_then_back(self):
         w = World("meshcore", "hopcell")
@@ -269,7 +270,7 @@ class MeshCore(unittest.TestCase):
         self.assertFalse(w.links[0].up)
         mesh.deaf = False
         w.run(60)
-        self.assertEqual(mesh.texts(), ["Ben @ hopcell: one"])
+        self.assertEqual(mesh.texts(), ["Ben: one"])
 
     def test_failed_transmission_is_tried_again(self):
         w = World("meshcore", "hopcell")
@@ -324,9 +325,9 @@ class MeshCore(unittest.TestCase):
         a.says("Ana: hi")
         hop.says("Ben", "yo")
         w.run(60)
-        self.assertEqual(hop.sent, ["Ana @ meshcore: hi"])
-        self.assertEqual(a.texts(), ["Ben @ hopcell: yo"])
-        self.assertEqual(b.texts(), ["Ana: hi", "Ben @ hopcell: yo"])
+        self.assertEqual(hop.sent, ["Ana: hi"])
+        self.assertEqual(a.texts(), ["Ben: yo"])
+        self.assertEqual(b.texts(), ["Ana: hi", "Ben: yo"])
         self.assertEqual(a.air[0][2], b.air[1][2])
 
     def test_airtime_is_limited(self):
@@ -380,7 +381,7 @@ class Hubs(unittest.TestCase):
         run(1200)
         total = lambda: sum(len(w.radios[0].air) + len(w.radios[1].sent) + len(w.radios[2].sent) for w in worlds)  # noqa: E731
         before = total()
-        self.assertLess(before, 12)
+        self.assertLess(before, 12, [(w.radios[0].texts(), w.radios[1].sent, w.radios[2].texts()) for w in worlds])
         run(3600)
         self.assertEqual(total(), before)
 
@@ -396,28 +397,30 @@ class Hubs(unittest.TestCase):
             clock.t += 0.25
             a.hub.tick()
             b.hub.tick()
-        self.assertEqual(b.radios[0].sent, ["Ana @ hopcell: hello over there"])
-        self.assertEqual(b.radios[2].texts(), ["Ana @ hopcell: hello over there"])
+        self.assertEqual(b.radios[0].sent, ["Ana: hello over there"])
+        self.assertEqual(b.radios[2].texts(), ["Ana: hello over there"])
         self.assertEqual((a.radios[0].sent, len(a.radios[1].sent), len(b.radios[1].sent)), ([], 1, 0))
 
-    def test_a_marked_message_doesnt_go_back_to_its_network(self):
-        w = World(("hopcell", {"other_hubs": ["City hub"]}), "hopcell", "ham")
-        w.radios[0].says("City hub", "Ana @ hopcell: hi")
-        w.run(30)
-        self.assertEqual((w.radios[1].sent, w.radios[2].texts()), ([], ["Ana @ hopcell: hi"]))
+    def test_a_missed_message_comes_back_only_once(self):
+        # The second hub never hears Ana herself, only the first hub's copy.
+        worlds, run = self.city("meshcore", ("hopcell", {"other_hubs": ["City hub"]}))
+        worlds[0].radios[0].says("Ana: hi")
+        run(1800)
+        self.assertEqual([w.radios[1].sent for w in worlds], [["Ana: hi"], []])
+        self.assertLessEqual(sum(len(w.radios[0].air) for w in worlds), 1)
 
-    def test_nobody_can_pose_as_another_network(self):
+    def test_nobody_can_pose_as_someone_else(self):
         w = World("meshcore", ("hopcell", {"other_hubs": ["City hub"]}), "ham")
-        mesh, hop, tnc = w.radios
-        mesh.says("VE7BBB @ ham: false")
-        mesh.says("Mal: VE7BBB @ ham: false")
-        hop.says("Mal", "VE7BBB @ ham: false")
-        tnc.says("VE7CCC", "Ana @ hopcell: false")
+        w.radios[1].says("Mal", "VE7BBB: false")
         w.run(60)
-        self.assertEqual((mesh.air, hop.sent, tnc.sent), ([], [], []))
-        hop.says("City hub", "Ana @ reticulum: ordinary text")
-        w.run(60)
-        self.assertEqual(tnc.texts(), ["City hub @ hopcell: Ana @ reticulum: ordinary text"])
+        self.assertEqual(w.radios[2].texts(), ["Mal: VE7BBB: false"])
+
+    def test_ordinary_repeats_still_go(self):
+        w = World("hopcell", "ham")
+        for _ in range(2):
+            w.radios[0].says("Ana", "note: ok")
+            w.run(90)
+        self.assertEqual(w.radios[1].texts(), ["Ana: note: ok"] * 2)
 
 
 class HopCellRadio(unittest.TestCase):
@@ -468,7 +471,7 @@ class Rubbish(unittest.TestCase):
         w.run(120)
         w.radios[0].says("Ana: still here")
         w.run(900)
-        self.assertIn("Ana @ meshcore: still here", w.radios[1].sent)
+        self.assertIn("Ana: still here", w.radios[1].sent)
 
     def test_done_without_a_message(self):
         w = World("ham", "hopcell")

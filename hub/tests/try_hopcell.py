@@ -55,14 +55,14 @@ tnc.says("VE7BBB", "ça va? " + "long " * 40)
 r.run(60)
 tell("@ana?")
 r.run(1)
-got = [x for x in r.extra if "[Public - not private] City hub: VE7BBB @ ham: " in x]
+got = [x for x in r.extra if "[Public - not private] City hub: VE7BBB: " in x]
 assert len(got) == 3 and got[0].endswith("(1/3)") and "ça va?" in got[0], r.extra
 
 # HopCell to ham, and a private text that must stay behind.
 tell("@ana public hello, ham: people")
 tell("@ana text City hub: secret")
 r.run(30)
-assert tnc.texts() == ["Ana @ hopcell: hello, ham: people"], tnc.texts()
+assert tnc.texts() == ["Ana: hello, ham: people"], tnc.texts()
 
 # A group that poses as Public.
 tell("@ana group new Public - not private")
@@ -75,7 +75,7 @@ assert len(tnc.sent) == 1, tnc.texts()
 # An emergency, and a tower that goes away for a while.
 tell("@ana emergency")
 r.run(10)
-assert tnc.texts()[-1] == "Ana @ hopcell: EMERGENCY. Ana needs help.", tnc.texts()
+assert tnc.texts()[-1] == "Ana: EMERGENCY. Ana needs help.", tnc.texts()
 tell("@away")
 r.run(120)
 assert not w.links[1].up, w.log
@@ -89,11 +89,11 @@ assert w.log.count("ham -> hopcell1: 1 message") == sent + 1, w.log
 
 # MeshCore packets, read and made by HopCell's own MeshCore code.
 r.extra.clear()
-packet = bytes([0x15, 0]) + meshcore.lock(meshcore.PUBLIC_KEY, "Zoë @ ham: hi 🙂", 1800000000)
+packet = bytes([0x15, 0]) + meshcore.lock(meshcore.PUBLIC_KEY, "Zoë: hi 🙂", 1800000000)
 tell("@hear " + packet.hex())
 tell("@say hello from C++")
 r.run(1)
-assert r.extra[0] == "@heard 1800000000 Zoë @ ham: hi 🙂", r.extra
+assert r.extra[0] == "@heard 1800000000 Zoë: hi 🙂", r.extra
 theirs = bytes.fromhex(r.extra[1].split()[1])
 flood, version, kind, payload = meshcore.parse(theirs)
 assert (flood, version, kind) == (True, 0, 5)

@@ -50,7 +50,7 @@ Adding a new kind of radio means filling in this table and writing its gateway. 
 
 - Have its own key from an admin, tied to its hardware.
 - Have no connection to the regular internet, including through a VPN or a server.
-- Mark each message with the connection it came from, such as "via ham". Winternet can't vouch for a name from another network.
+- Record which connection each message came from. The first hub program can't do this yet, because its messages have no room for it. Winternet can't vouch for a name from another network.
 - Never remove encryption without the sender's agreement.
 - Drop messages it has already carried, and stay within its share of airtime.
 - Follow the law for its radio.

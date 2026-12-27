@@ -78,7 +78,7 @@ Hams reach the hub by sending an unnumbered (UI) text packet addressed to `WNET`
 
 ## What the hub does with messages
 
-- Shows who sent each message and on which network: `VE7ABC @ ham: hello`. It can't check names from MeshCore or ham radio, because those networks don't.
+- Shows the sender's own name: `VE7ABC: hello`. It doesn't show which network they are on, and it can't check names from MeshCore or ham radio, because those networks don't.
 - Cuts long messages into numbered parts. HopCell takes 133 bytes at a time, names included.
 - Drops repeats. Two hubs in one city can work side by side.
 - Limits each person to 6 messages a minute.
@@ -87,11 +87,10 @@ Hams reach the hub by sending an unnumbered (UI) text packet addressed to `WNET`
 
 ## What it can't do yet
 
-- Voice, private messages between different networks, and contacts such as **Ben @ ham** that you can answer directly.
+- Voice, private messages between different networks, and contacts that you can answer directly.
 - Check a key from an admin. For now, anyone can run a hub.
 - Keep waiting messages through a restart.
-- Pass on a message from another hub that it heard on MeshCore. Hubs reach each other over ham radio, or HopCell with `other_hubs`.
-- Tell apart two identical messages from one person that arrive through another hub within 10 minutes. The second is dropped.
+- Tell apart two identical messages from one name within a minute, or on two networks within 10 minutes. The second is dropped.
 
 ## Removing it
 
@@ -110,4 +109,4 @@ The program is plain Python, with nothing else to install. These run without rad
 | `python hub/tests/test_service.py` | The whole program on pretend USB ports. Linux only. Add `--find` to check that it finds radios |
 | `python hub/tests/try_hopcell.py <program>` | The hub against HopCell's own radio program, built from `hub/tests/CMakeLists.txt` |
 
-**Adding a kind of link:** copy `hub/winternet_hub/ham.py`, the shortest one. Make a class based on `Link` ([link.py](winternet_hub/link.py) explains each part), then add it to `KINDS` in `settings.py`. Nothing else has to change. Every hub that can hear the others should have the same version, so that it recognises the new network's name.
+**Adding a kind of link:** copy `hub/winternet_hub/ham.py`, the shortest one. Make a class based on `Link` ([link.py](winternet_hub/link.py) explains each part), then add it to `KINDS` in `settings.py`. Nothing else has to change.

@@ -38,9 +38,9 @@ A radio plugged in as an ordinary client would send everyone's messages under it
 | Between | How the sender appears |
 |---|---|
 | The same network on two hubs, such as MeshCore to MeshCore | Unchanged. The hub passes whole packets, so the sender's own name and encryption stay |
-| Two different networks | As a contact of their own, such as **Ben @ ham**, which the hub creates on the other network |
+| Two different networks | As a contact of their own, such as **Ben**, which the hub creates on the other network |
 
-**Not built yet:** contacts. The first version puts the name in front of each public message instead, as in `Ben @ ham: hello`.
+**Not built yet:** contacts. The first version puts the name in front of each public message instead, as in `Ben: hello`.
 
 - The hub creates such a contact only when someone asks for that person, so it doesn't fill the network with names.
 - This needs radio firmware that lets the hub send whole packets under more than one name. MeshCore publishes a [KISS modem firmware](https://docs.meshcore.io/kiss_modem_protocol/) that sends and receives raw packets, which looks like a fit. The hub uses it. It must still be tested on a real radio, and Meshtastic has yet to be checked.

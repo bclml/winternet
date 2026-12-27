@@ -18,10 +18,9 @@ class Link:
     The hub calls opened(), closed(), read(), tick() and send(). The link calls
     hub.heard_text(), and hub.done() once for each send(). It never waits or sleeps.
     """
-    network = ""             # how people on it are marked, as in "Ben @ meshcore"
+    network = ""             # what kind of network it is
     max_bytes = 0            # the longest text it carries, including who it is from
     shows_time = False       # its texts carry the time they were written
-    joins_hubs = False       # reaches hubs in other cities
     carries_packets = False  # whole packets may pass to another link of the same kind
     settings = {"port": "", "messages_per_minute": 6}  # every setting, with its default
 

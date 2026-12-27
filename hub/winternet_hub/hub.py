@@ -9,15 +9,26 @@ from dataclasses import dataclass, field
 from .link import Result
 
 KEEP = 600           # how long messages are remembered, so repeats and loops die out
+REPEAT = 60          # the same words from the same person within this time are one message
 LONGEST_NAME = 32
 MOST_WAITING = 100   # for each link
 PER_PERSON = 6       # messages a minute from one person
-AGE = ", 1440 min ago"
+AGE = " (1440 min ago)"
+COPY = re.compile(r"(.+?)(?: \((\d+) min ago\))?: (.+)")
 
 
 def clean(text):
     """One line, with nothing in it that could act as a command to a radio."""
     return "".join(" " if unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") else c for c in text).strip()
+
+
+def endings(said):
+    """What is left of "a: b: c" without the names in front: "b: c"."""
+    while ": " in said:
+        said = said.split(": ", 1)[1]
+        copy = COPY.fullmatch(said)
+        if copy:
+            yield f"{copy[1]}: {copy[3]}"
 
 
 def shorten(text, room):
@@ -43,7 +54,7 @@ def cut(text, room):
 @dataclass(eq=False)
 class Text:
     sender: str
-    network: str
+    source: object  # the link it came from
     text: str
     written: float  # seconds since 1970
     heard: float
@@ -74,9 +85,8 @@ class Hub:
         self.out = {link: Outbox() for link in links}
         self.open = set()  # links whose port is open
         self.known = {}    # messages and packets already relayed, and until when to remember them
+        self.said = {}     # "name: words", the link they came from, and until when to remember them
         self.people = {}   # when each person's recent messages came
-        networks = "|".join(sorted({re.escape(link.network) for link in links} | {"meshcore", "hopcell", "ham"}))
-        self.mark = re.compile(rf"(.+?) @ ({networks})(?:, (\d+) min ago)?: (.+)")
         for link in links:
             link.hub = self
 
@@ -92,6 +102,13 @@ class Hub:
         self.known[key] = self.now + seconds
         return new
 
+    def _remember(self, said, link):
+        self.said[said] = link, self.now + KEEP
+
+    def _heard_on(self, said):
+        link, until = self.said.get(said, (None, 0))
+        return link if until > self.now else None
+
     # In
 
     def heard_text(self, link, sender, text, stamp=None, minutes_old=0, urgent=False):
@@ -99,32 +116,33 @@ class Hub:
         sender, text = shorten(clean(sender), LONGEST_NAME) or "unknown", clean(text)
         if not text:
             return
-        network = link.network
-        marked = self.mark.fullmatch(text) or (" @ " in sender and self.mark.fullmatch(f"{sender}: {text}"))
-        if marked:
-            # Another hub put it here. That hub has done this link, so don't do it again.
-            who, network, age, text = marked.groups()
-            who, minutes_old = shorten(who, LONGEST_NAME), int(age or 0)
-            self._cancel(link, (network, who, text))
-            if sender not in link.other_hubs:
-                return  # anyone can type a name like that, so only listed hubs are believed
-            if not self._new((network, who, text)):
-                return
-            sender, stamp = who, None
-        else:
-            # The same words twice can be two messages, unless they come close together or carry the same time.
-            if not self._new((network, sender, text, stamp), KEEP if stamp else 30):
-                return
-            self._new((network, sender, text))
-        if not urgent and self._too_many((network, sender)):
+        said = f"{sender}: {text}"
+        for x in (said, *endings(said)):
+            self._cancel(link, x)
+        # Another hub's copy has the same words, after that hub's own name on some networks. The
+        # same words again on the network they first came from are a new message.
+        if self._heard_on(said) not in (None, link) or any(self._heard_on(x) for x in endings(said)):
+            return
+        copy = COPY.fullmatch(text) if sender in link.other_hubs else None
+        if copy:
+            sender, age, text = copy.groups()
+            sender, minutes_old, stamp = shorten(sender, LONGEST_NAME), int(age or 0), None
+            said = f"{sender}: {text}"
+        # The same words twice can be two messages, unless they come close together or carry the same time.
+        # Close together, the second is probably a copy from a hub that missed the first.
+        if not self._new((link.network, said), REPEAT) or stamp and not self._new((link.network, said, stamp)):
+            return
+        self._remember(said, link)
+        for other in self.links:  # another hub may cut it up on any of these, this one included
+            for part in self._parts(other, sender, text):
+                self._remember(f"{sender}: {part}", link)
+        if not urgent and self._too_many((link.network, sender)):
             self.log(f"{link.name}: someone is sending too much, so a message was dropped")
             return
-        message = Text(sender, network, text, stamp or self.clock() - minutes_old * 60, self.now - minutes_old * 60, urgent)
+        message = Text(sender, link, text, stamp or self.clock() - minutes_old * 60, self.now - minutes_old * 60, urgent)
         for other in self.links:
             if other is link or other.carries_packets and link.carries_packets and other.network == link.network:
                 continue  # the whole packet goes there instead
-            if marked and other.network == network and not link.joins_hubs:
-                continue  # it is already on that network here
             self._queue(other, message)
 
     def _too_many(self, person):
@@ -135,11 +153,12 @@ class Hub:
         recent.append(self.now)
         return False
 
+    def _parts(self, link, sender, text):
+        head = f"{sender}: " + ("" if link.shows_time else AGE)
+        return cut(text, link.max_bytes - len(head.encode()))
+
     def _queue(self, link, m):
-        head = f"{m.sender} @ {m.network}: " + ("" if link.shows_time else AGE)
-        w = Waiting(m, cut(m.text, link.max_bytes - len(head.encode())), self.now)
-        for part in w.parts:
-            self._new((m.network, m.sender, part))
+        w = Waiting(m, self._parts(link, m.sender, m.text), self.now)
         box = self.out[link]
         if m.urgent:
             box.waiting.appendleft(w)
@@ -151,10 +170,10 @@ class Hub:
             box.waiting.remove(next((x for x in box.waiting if not x.message.urgent and x is not box.flying), box.waiting[-1]))
             self.log(f"{link.name}: too many messages are waiting, so the oldest was dropped")
 
-    def _cancel(self, link, key):
+    def _cancel(self, link, said):
         for w in list(self.out[link].waiting):
             m = w.message
-            if w.next == 0 and w is not self.out[link].flying and key in [(m.network, m.sender, t) for t in [m.text, *w.parts]]:
+            if w.next == 0 and w is not self.out[link].flying and said in [f"{m.sender}: {t}" for t in [m.text, *w.parts]]:
                 self.out[link].waiting.remove(w)
 
     def heard_packet(self, link, packet, parsed):
@@ -184,8 +203,9 @@ class Hub:
             if link in self.open:
                 link.tick()
             self._send(link)
-        if len(self.known) > 5000 or len(self.people) > 1000:
+        if max(len(self.known), len(self.said)) > 5000 or len(self.people) > 1000:
             self.known = {k: t for k, t in self.known.items() if t > self.now}
+            self.said = {k: v for k, v in self.said.items() if v[1] > self.now}
             self.people = {p: t for p, t in self.people.items() if t and t[-1] > self.now - 60}
 
     def _send(self, link):
@@ -201,12 +221,13 @@ class Hub:
             return
         m = w.message
         minutes = int((self.now - m.heard) / 60)
-        age = f", {min(minutes, 1440)} min ago" if minutes >= 5 and not link.shows_time else ""
+        age = f" ({min(minutes, 1440)} min ago)" if minutes >= 5 and not link.shows_time else ""
         box.flying = w
         box.free_at = self.now + 60 / link.set["messages_per_minute"]
         for text in (m.text, w.parts[w.next]):
-            self._new((m.network, m.sender, text))
-        link.send(f"{m.sender} @ {m.network}{age}: {w.parts[w.next]}", m.written)
+            self._remember(f"{m.sender}: {text}", m.source)
+            self._new((m.source.network, f"{m.sender}: {text}"), REPEAT)
+        link.send(f"{m.sender}{age}: {w.parts[w.next]}", m.written)
 
     def done(self, link, result):
         """The link says what became of the text it was given."""
@@ -218,7 +239,7 @@ class Hub:
             w.next, w.tries = w.next + 1, 0
             if w.next == len(w.parts):
                 box.waiting.remove(w)
-                self.log(f"{w.message.network} -> {link.name}: 1 message")
+                self.log(f"{w.message.source.network} -> {link.name}: 1 message")
         elif result is Result.RETRY and w.tries < 5:
             w.tries += link.up  # a link that is down doesn't count as a try
             w.ready = self.now + 10

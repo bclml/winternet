@@ -1,6 +1,6 @@
 # How messages are relayed
 
-**Status:** the choice of path is written and tested in [reference/relay.py](reference/relay.py). The message format is a draft. The [hub program](hub/SETUP.md) follows sections 2 and 4 for public text only, and writes names as in section 5, without the envelope. Nothing here has run over real radios.
+**Status:** the choice of path is written and tested in [reference/relay.py](reference/relay.py). The message format is a draft. The [hub program](hub/SETUP.md) follows sections 2 and 4 for public text only, and shows plain names, without the envelope. Nothing here has run over real radios.
 
 ## The idea
 
@@ -70,7 +70,7 @@ Every message that crosses Winternet is wrapped the same way, whatever it travel
 
 That is 50 bytes before the content. A gateway swaps the envelope for its own network's format, and keeps the message ID so that repeats can be spotted.
 
-Names from other networks are written as `name @ connection`, such as `VE7ABC @ ham`.
+People see only the name, such as `VE7ABC`. Which connection it came through goes in the envelope, not in the name.
 
 ## 6. Not settled yet
 

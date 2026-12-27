@@ -4,11 +4,11 @@ A hub is a Raspberry Pi with radios plugged in. What people say in public on one
 
 **Not tried on real radios yet.** It does not call 911.
 
-1. **Prepare the MeshCore radio (RAK4631).** Download [meshcore-radio-rak4631.uf2](https://github.com/bclml/winternet/releases/download/hub-v0.2.0/meshcore-radio-rak4631.uf2) on your computer. Plug the radio in and press its button twice, quickly. A drive appears. Copy the file onto it.
-2. **Install the hub.** Download [winternet-hub-0.2.0.tar.gz](https://github.com/bclml/winternet/releases/download/hub-v0.2.0/winternet-hub-0.2.0.tar.gz), copy it to the Pi, and type this on the Pi:
+1. **Prepare the MeshCore radio (RAK4631).** Download [meshcore-radio-rak4631.uf2](https://github.com/bclml/winternet/releases/download/hub-v0.3.0/meshcore-radio-rak4631.uf2) on your computer. Plug the radio in and press its button twice, quickly. A drive appears. Copy the file onto it.
+2. **Install the hub.** Download [winternet-hub-0.3.0.tar.gz](https://github.com/bclml/winternet/releases/download/hub-v0.3.0/winternet-hub-0.3.0.tar.gz), copy it to the Pi, and type this on the Pi:
 
    ```sh
-   tar xzf winternet-hub-0.2.0.tar.gz
+   tar xzf winternet-hub-0.3.0.tar.gz
    cd winternet-hub
    sudo sh install.sh
    ```
@@ -21,7 +21,7 @@ A hub is a Raspberry Pi with radios plugged in. What people say in public on one
  HopCell radio ----USB---+
 ```
 
-That's it. Send a message on MeshCore's Public channel, and HopCell people see `Ana @ meshcore: hello`.
+That's it. Send a message on MeshCore's Public channel, and HopCell people see `Ana: hello`.
 
 **Good to know**
 - Everyone nearby on MeshCore's Public channel is included, so ask them first.

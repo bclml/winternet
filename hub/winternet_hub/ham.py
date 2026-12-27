@@ -39,7 +39,6 @@ def parse(packet):
 class HamLink(Link):
     network = "ham"
     max_bytes = 256
-    joins_hubs = True
     settings = {**Link.settings, "messages_per_minute": 4, "callsign": "", "speed": 9600,
                 "address": "127.0.0.1", "tcp_port": 8001, "other_hubs": []}
 
