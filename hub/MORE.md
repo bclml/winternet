@@ -100,7 +100,7 @@ Hams reach the hub by sending an unnumbered (UI) text packet addressed to `WNET`
 ## What it can't do yet
 
 - Voice.
-- Carry direct messages to HopCell 1.0.1 or older. It has no way to take them from a hub.
+- Carry direct messages to HopCell 1.0.2 or older. It has no way to take them from a hub.
 - Hold a private message for someone out of reach. Their app shows that it wasn't delivered.
 - Check a key from an admin. For now, anyone can run a hub.
 - Keep waiting messages through a restart.

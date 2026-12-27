@@ -25,7 +25,7 @@ That's it. Send a message on MeshCore's Public channel, and HopCell people see `
 
 **Good to know**
 - Everyone nearby on MeshCore's Public channel is included, so ask them first.
-- **Contacts and direct messages** also work between MeshCore and HopCell, and stay locked: the hub can't read them. This needs a HopCell version newer than 1.0.1. Older ones get public messages only, with the hub's name in front.
+- **Contacts and direct messages** also work between MeshCore and HopCell, and stay locked: the hub can't read them. This needs a HopCell version newer than 1.0.2. Older ones get public messages only, with the hub's name in front.
 - **Ham radio can't be private.** Hams show up as contacts too, but the hub warns people before their first message to one.
 - Take the Pi off the internet once it works.
 - The HopCell radio must already be on a HopCell network.
