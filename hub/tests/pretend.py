@@ -128,7 +128,8 @@ class Tnc:
 
     def feed(self, data):
         for f in self.reader.feed(data):
-            assert f[0] == 0
+            if f[0] & 0x0F:
+                continue  # not something to transmit
             self.sent.append(ham.parse(f[1:]))
 
     def says(self, call, text, to="WNET"):
