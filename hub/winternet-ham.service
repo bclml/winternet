@@ -1,0 +1,26 @@
+[Unit]
+Description=Winternet ham program, for the MeshCore app over ham radio
+
+[Service]
+EnvironmentFile=/etc/winternet-ham
+ExecStart=/usr/bin/python3 -m winternet_hub.station ${CALLSIGN}
+WorkingDirectory=/opt/winternet-ham
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=5
+# 78 means that the call sign needs fixing, so starting again won't help.
+RestartPreventExitStatus=78
+
+DynamicUser=yes
+StateDirectory=winternet-ham
+ProtectHome=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+
+# Never the internet: only this Pi and private network numbers.
+RestrictAddressFamilies=AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+
+[Install]
+WantedBy=multi-user.target

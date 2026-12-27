@@ -79,9 +79,11 @@ Hams reach the hub by sending an unnumbered (UI) text packet addressed to `WNET`
 ### Hams as contacts
 
 - After a ham is heard, they appear as a contact on MeshCore and HopCell, under their call sign.
-- The first time someone writes to them, the hub answers that ham radio is public and sends nothing. If the person writes again, it goes out as `Ana: @VE7ABC hello`.
-- A ham writes to one person with `@Ana hello`. This works if the hub has heard exactly one Ana. If it knows nobody by that name, or more than one, **the message goes to everyone**.
-- "Delivered" means that it reached the hub. Nobody can tell whether the ham heard it.
+- The first time someone writes to them, the hub answers that ham radio is public and sends nothing. If the person writes again, it goes out in plain text.
+- Hams use the MeshCore app too, with the [ham program](HAM.md). They tap a contact and write, like everyone else. If a message can't reach the ham, the person is told.
+- A ham without the program can type `@Ana hello`. This works if the hub has heard exactly one Ana. If it knows nobody by that name, or more than one, **the message goes to everyone**. Nobody can tell whether such a ham received an answer.
+- The hub sends hams the names of up to 60 people it has heard most recently, so that they show up as contacts. **Those names go out over ham radio.**
+- What the hub and the ham program say to each other is described in [onair.py](winternet_hub/onair.py). It is all plain text.
 - Anyone can pretend to be a ham contact, just as anyone can use a false call sign on the air. The contact's key is made from the call sign, so that every hub shows the same one.
 - The hub remembers the names and public keys of people it has heard, in `/var/lib/winternet-hub`.
 
@@ -119,6 +121,7 @@ The program is plain Python, with nothing else to install. These run without rad
 |---|---|
 | `python hub/tests/test_hub.py` | Everything, with pretend radios and a pretend clock |
 | `python hub/tests/test_service.py` | The whole program on pretend USB ports. Linux only. Add `--find` to check that it finds radios |
+| `python hub/tests/try_app.py` | The ham program against the [client library](https://pypi.org/project/meshcore/) for MeshCore radios. Needs `pip install meshcore` |
 | `python hub/tests/try_hopcell.py <program>` | The hub against HopCell's own radio program, built from `hub/tests/CMakeLists.txt` |
 
 **Adding a kind of link:** copy `hub/winternet_hub/ham.py`, the shortest one. Make a class based on `Link` ([link.py](winternet_hub/link.py) explains each part), then add it to `KINDS` in `settings.py`. Nothing else has to change.

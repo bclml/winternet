@@ -20,6 +20,7 @@ This repository holds the hub program and the **protocol**: what can connect, ho
 |---|---|
 | **[Hub](HUB.md)** | The box where the networks meet, and how many are needed |
 | **[Setting up a hub](hub/SETUP.md)** | How to install the hub program on a Raspberry Pi |
+| **[For hams](hub/HAM.md)** | How to use the MeshCore app over ham radio |
 | **[Connections](CONNECTIONS.md)** | What can connect, and what each connection can carry |
 | **[What could plug in](TECHNOLOGIES.md)** | A survey of other technologies, and which ones are ruled out |
 | **[Relaying](RELAY.md)** | How Winternet finds a path between different connections |

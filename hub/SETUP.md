@@ -4,11 +4,11 @@ A hub is a Raspberry Pi with radios plugged in. It translates, so people on diff
 
 **Not tried on real radios yet.** It does not call 911.
 
-1. **Prepare the MeshCore radio (RAK4631).** Download [meshcore-radio-rak4631.uf2](https://github.com/bclml/winternet/releases/download/hub-v0.4.0/meshcore-radio-rak4631.uf2) on your computer. Plug the radio in and press its button twice, quickly. A drive appears. Copy the file onto it.
-2. **Install the hub.** Download [winternet-hub-0.4.0.tar.gz](https://github.com/bclml/winternet/releases/download/hub-v0.4.0/winternet-hub-0.4.0.tar.gz), copy it to the Pi, and type this on the Pi:
+1. **Prepare the MeshCore radio (RAK4631).** Download [meshcore-radio-rak4631.uf2](https://github.com/bclml/winternet/releases/download/hub-v0.5.0/meshcore-radio-rak4631.uf2) on your computer. Plug the radio in and press its button twice, quickly. A drive appears. Copy the file onto it.
+2. **Install the hub.** Download [winternet-hub-0.5.0.tar.gz](https://github.com/bclml/winternet/releases/download/hub-v0.5.0/winternet-hub-0.5.0.tar.gz), copy it to the Pi, and type this on the Pi:
 
    ```sh
-   tar xzf winternet-hub-0.4.0.tar.gz
+   tar xzf winternet-hub-0.5.0.tar.gz
    cd winternet-hub
    sudo sh install.sh
    ```
@@ -32,4 +32,6 @@ That's it. Send a message on MeshCore's Public channel, and HopCell people see `
 
 **Not working?** Type `journalctl -u winternet-hub -f` on the Pi. It says what is wrong.
 
-Ham radio, and everything else: [More about the hub](https://github.com/bclml/winternet/blob/main/hub/MORE.md).
+**Are you a ham?** [Use the MeshCore app over your ham radio](https://github.com/bclml/winternet/blob/main/hub/HAM.md).
+
+Everything else: [More about the hub](https://github.com/bclml/winternet/blob/main/hub/MORE.md).

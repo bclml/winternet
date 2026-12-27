@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from winternet_hub import curve, ham, hopcell, kiss, meshcore  # noqa: E402
 from winternet_hub.contacts import Contacts  # noqa: E402
 from winternet_hub.hub import Hub  # noqa: E402
+from winternet_hub.station import App, Station  # noqa: E402
 
 START = 1800000000
 
@@ -187,12 +188,19 @@ class Tnc:
 
     def __init__(self, to_hub):
         self.to_hub, self.reader, self.sent = to_hub, kiss.Reader(), []
+        self.nearby, self.lose = [], 0  # others who hear this one, and how many packets get lost
 
     def feed(self, data):
         for f in self.reader.feed(data):
             if f[0] & 0x0F:
                 continue  # not something to transmit
+            assert len(f) <= 1 + 16 + 256
             self.sent.append(ham.parse(f[1:]))
+            if self.lose:
+                self.lose -= 1
+                continue
+            for other in self.nearby:
+                other.to_hub(kiss.frame(0, f[1:]))
 
     def says(self, call, text, to="WNET"):
         frame = ham.build(call, text)
@@ -200,6 +208,50 @@ class Tnc:
 
     def texts(self):
         return [s[2] for s in self.sent]
+
+
+class Shack:
+    """A ham with the ham program and the MeshCore app."""
+
+    def __init__(self, call, clock, path=None):
+        self.link = ham.HamLink("ham", {**ham.HamLink.settings, "callsign": call})
+        self.log, self.frames = [], []
+        self.station = Station(self.link, self.log.append, lambda: clock.t, lambda: START + clock.t, path)
+        self.tnc = Tnc(self.link.read)
+        self.link.write = lambda data: self.tnc.feed(bytes(data))
+        self.station.opened(self.link)
+        self.station.app = self.app = App(self.station)
+        self.app.write = lambda data: self.frames.append(bytes(data)[3:])
+        self.ask(b"\x16\x03")
+
+    def ask(self, frame):
+        """What the program answers the app."""
+        before = len(self.frames)
+        self.app.read(b"<" + struct.pack("<H", len(frame)) + frame)
+        return self.frames[before:]
+
+    def names(self):
+        return sorted(f[100:132].rstrip(b"\0").decode() for f in self.ask(b"\4") if f[0] == 3)
+
+    def key(self, name):
+        return next(f[1:33] for f in self.ask(b"\4") if f[0] == 3 and f[100:132].rstrip(b"\0").decode() == name)
+
+    def write(self, name, text, stamp=START, attempt=0):
+        """Returns the code that the app waits for."""
+        sent = self.ask(b"\2\0" + bytes([attempt]) + struct.pack("<I", stamp) + self.key(name)[:6] + text.encode())[-1]
+        assert sent[0] == 6, sent
+        return sent[2:6]
+
+    def confirmed(self):
+        return [f[1:5] for f in self.frames if f[0] == 0x82]
+
+    def inbox(self):
+        """[(who, or "" for the public channel, text)]"""
+        who = {f[1:7]: f[100:132].rstrip(b"\0").decode() for f in self.ask(b"\4") if f[0] == 3}
+        out = []
+        while (f := self.ask(b"\x0a")[-1])[0] != 10:
+            out.append((who[f[4:10]], f[16:].decode()) if f[0] == 16 else ("", f[11:].decode()))
+        return out
 
 
 KINDS = {"meshcore": (meshcore.MeshCoreLink, Modem, {"port": "x"}),

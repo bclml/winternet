@@ -4,8 +4,9 @@ import re
 import time
 import unicodedata
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from . import onair
 from .link import Result
 from .meshcore import parse
 
@@ -54,7 +55,7 @@ def cut(text, room):
 
 @dataclass(eq=False)
 class Text:
-    sender: str
+    sender: str     # "" if these are the hub's own words
     source: object  # the link it came from
     text: str
     written: float  # seconds since 1970
@@ -122,8 +123,11 @@ class Hub:
         said = f"{sender}: {text}"
         for x in (said, *endings(said)):
             self._cancel(link, x)
-        if self.contacts and link is self.contacts.ham and self.contacts.from_ham(sender, text):
-            return
+        if self.contacts and link is self.contacts.ham:
+            text = self.contacts.from_ham(sender, text)
+            if not text:
+                return
+            said = f"{sender}: {text}"
         # Another hub's copy has the same words, after that hub's own name on some networks. The
         # same words again on the network they first came from are a new message.
         if self._heard_on(said) not in (None, link) or any(self._heard_on(x) for x in endings(said)):
@@ -162,7 +166,9 @@ class Hub:
         return cut(text, link.max_bytes - len(head.encode()))
 
     def queue(self, link, m):
-        w = Waiting(m, self._parts(link, m.sender, m.text), self.now)
+        if link.network == "ham" and m.sender:  # a name must not look like the hub's own words
+            m = replace(m, sender=m.sender.lstrip(onair.SPECIAL + "[ ") or "unknown")
+        w = Waiting(m, self._parts(link, m.sender, m.text) if m.sender else [m.text], self.now)
         box = self.out[link]
         if m.urgent:
             box.waiting.appendleft(w)
@@ -179,6 +185,12 @@ class Hub:
             m = w.message
             if w.next == 0 and w is not self.out[link].flying and said in [f"{m.sender}: {t}" for t in [m.text, *w.parts]]:
                 self.out[link].waiting.remove(w)
+
+    def cancel_own(self, link, text):
+        """Another hub has just sent the same words of its own, so this one needn't."""
+        box = self.out[link]
+        for w in [w for w in box.waiting if w is not box.flying and not w.message.sender and w.message.text == text]:
+            box.waiting.remove(w)
 
     def heard_packet(self, link, packet, parsed, said):
         """A whole packet arrived. Passes it on unchanged, and returns the links that took it, or None
@@ -245,7 +257,7 @@ class Hub:
         for text in (m.text, w.parts[w.next]):
             self._remember(f"{m.sender}: {text}", m.source)
             self._new((m.source.network, f"{m.sender}: {text}"), REPEAT)
-        link.send(f"{m.sender}{age}: {w.parts[w.next]}", m.written)
+        link.send(f"{m.sender}{age}: {w.parts[w.next]}" if m.sender else m.text, m.written)
 
     def done(self, link, result):
         """The link says what became of the text it was given."""

@@ -48,6 +48,7 @@ jobs:
       - run: python hub/tests/test_hub.py
       - run: python hub/tests/test_service.py
       - run: python hub/tests/test_service.py --find
+      - run: pip install --quiet meshcore==2.3.25 && python hub/tests/try_app.py
   hub-install:
     runs-on: ubuntu-24.04-arm
     steps:
@@ -56,5 +57,6 @@ jobs:
       - run: sudo sh winternet-hub/install.sh
       - run: python3 hub/tests/test_service.py --installed
       - run: sudo sh winternet-hub/install.sh && systemctl is-active winternet-hub && sudo grep -q VE7BBB /var/lib/private/winternet-hub/contacts.json
+      - run: sudo sh winternet-hub/install-ham.sh VE7BBB && sleep 2 && systemctl is-active winternet-ham && python3 -c "import socket; s = socket.create_connection(('127.0.0.1', 5000), 5); s.sendall(b'<\\x02\\x00\\x16\\x03'); assert s.recv(99)[3] == 13"
       - if: always()
         run: journalctl -u winternet-hub --no-pager

@@ -6,8 +6,8 @@ import tempfile
 import types
 import unittest
 
-from pretend import START, Clock, HopCell, Modem, Person, Tnc, World  # noqa: F401
-from winternet_hub import aes, curve, ham, hopcell, kiss, meshcore
+from pretend import START, Clock, HopCell, Modem, Person, Shack, Tnc, World  # noqa: F401
+from winternet_hub import aes, contacts, curve, ham, onair, hopcell, kiss, meshcore
 from winternet_hub.hub import cut
 from winternet_hub.link import Result, SettingsError
 from winternet_hub.question import Question
@@ -590,6 +590,231 @@ class OneLanguage(unittest.TestCase):
             w.radios[1].print(line)
         w.run(30)
         self.assertEqual(w.radios[2].texts(), [])
+
+
+class HamProgram(unittest.TestCase):
+    """The MeshCore app, on ham radio, through the hub to a person's MeshCore radio."""
+
+    def setUp(self):
+        self.clock = Clock()
+        self.w = World("meshcore", "ham", clock=self.clock)
+        self.hub = self.w.radios[1]
+        self.ana = Person("Ana", self.w.radios[0].hear)
+        self.ana.announce()
+        self.answered = 0
+        self.shack = self.enter("VE7BBB")
+        self.ham = contacts.ham_key("VE7BBB").public
+
+    def enter(self, call, path=None):
+        s = Shack(call, self.clock, path)
+        self.shacks = [*getattr(self, "shacks", []), s]
+        everyone = [self.hub, *(x.tnc for x in self.shacks)]
+        for x in everyone:
+            x.nearby = [y for y in everyone if y is not x]
+        return s
+
+    def run_all(self, seconds, answer=True):
+        """Ana's radio confirms what it gets, if `answer`."""
+        for _ in range(seconds * 4):
+            self.clock.t += 0.25
+            self.w.hub.tick()
+            for s in self.shacks:
+                s.station.tick()
+            air = [p for _, _, p in self.w.radios[0].air]
+            new, self.answered = air[self.answered:], len(air)
+            for kind, plain, _ in self.ana.opened(new, self.ham) if answer else ():
+                if kind == meshcore.PRIVATE_TEXT:
+                    self.ana.confirms(plain, self.ham)
+
+    def got(self):
+        return self.ana.letters([p for _, _, p in self.w.radios[0].air], self.ham)
+
+    def test_contacts_appear_by_themselves(self):
+        Person("Ben; [x]", self.w.radios[0].hear).announce()
+        self.enter("VE7CCC")
+        self.run_all(30)
+        self.assertEqual(self.shack.names(), ["Ana", "Ben, (x)", "VE7CCC"])
+
+    def test_people_who_come_later_appear_too(self):
+        self.run_all(20)
+        Person("Ben", self.w.radios[0].hear).announce()
+        self.run_all(70)
+        self.assertEqual(self.shack.names(), ["Ana", "Ben"])
+        for i in range(30):
+            Person(f"P{i}", self.w.radios[0].hear).announce()
+            self.run_all(10)
+        self.assertLess(sum(s[2].startswith("!people") for s in self.hub.sent), 9)
+
+    def test_a_tap_reaches_one_person_and_is_confirmed(self):
+        self.run_all(20)
+        code = self.shack.write("Ana", "hello")
+        self.run_all(20)
+        self.assertEqual(self.got(), ["hello"])
+        self.assertEqual(self.shack.confirmed(), [code])
+        self.assertEqual(self.w.radios[0].texts(), [])  # nothing in public
+        # What went over ham radio is readable, and has the ham's call sign.
+        self.assertTrue(any(s[0] == "VE7BBB" and s[2].startswith("@[Ana ") and "hello" in s[2] for s in self.shack.tnc.sent))
+
+    def test_not_confirmed_if_the_person_doesnt_get_it(self):
+        self.run_all(20)
+        self.shack.write("Ana", "hello")
+        self.run_all(150, answer=False)
+        self.assertEqual(self.shack.confirmed(), [])
+        self.assertIn("rej", self.hub.sent[-1][2])
+
+    def test_lost_packets_are_sent_again_and_shown_once(self):
+        self.run_all(20)
+        self.shack.tnc.lose = 1  # the first try
+        code = self.shack.write("Ana", "hello")
+        self.run_all(5)
+        self.hub.lose = 1        # and the first answer
+        self.run_all(90)
+        self.assertEqual((self.got(), set(self.shack.confirmed())), (["hello"], {code}))
+        self.agree()
+        self.shack.inbox()
+        self.hub.lose = 1
+        self.ana.writes(self.ham, "hi back")
+        self.run_all(5)
+        self.shack.tnc.lose = 1
+        self.run_all(120)
+        self.assertEqual(self.shack.inbox(), [("Ana", "hi back")])
+
+    def test_the_app_trying_again_doesnt_send_it_twice(self):
+        self.run_all(20)
+        codes = {self.shack.write("Ana", "hello", attempt=n) for n in range(3)}
+        self.run_all(20)
+        self.assertEqual((len(codes), self.got()), (1, ["hello"]))
+        self.assertEqual(sum("hello" in s[2] for s in self.shack.tnc.sent), 1)
+        self.shack.write("Ana", "hello", stamp=START + 9)  # but a new message with the same words does go
+        self.run_all(20)
+        self.assertEqual(self.got(), ["hello", "hello"])
+
+    def agree(self):
+        self.ana.writes(self.ham, "may I?")
+        self.run_all(15)
+
+    def test_a_person_answers_after_the_warning(self):
+        self.run_all(20)
+        self.agree()
+        self.assertEqual(self.shack.inbox(), [])
+        self.ana.writes(self.ham, "hi ham {beef")
+        self.run_all(15)
+        self.assertEqual(self.shack.inbox(), [("Ana", "hi ham {beef")])
+
+    def test_a_person_is_told_if_the_ham_is_gone(self):
+        self.run_all(20)
+        self.agree()
+        self.shacks.clear()
+        self.hub.nearby = []
+        self.ana.writes(self.ham, "hi")
+        self.run_all(200)
+        self.assertEqual(self.got()[-1], "This didn't reach me: hi")
+
+    def test_two_people_with_one_name(self):
+        other = Person("Ana", self.w.radios[0].hear, b"other")
+        other.announce()
+        self.run_all(20)
+        self.assertEqual(self.shack.names(), ["Ana", "Ana"])
+        frame = b"\2\0\0" + bytes(4) + other.key.public[:3] + hashlib.sha256(
+            b"winternet person: " + other.key.public[:3].hex().encode()).digest()[:3] + b"hello"
+        self.assertEqual(self.shack.ask(frame)[-1][0], 6)
+        self.run_all(10)
+        self.assertEqual(self.got(), [])
+        self.assertEqual(other.letters([p for _, _, p in self.w.radios[0].air], self.ham)[:1], ["hello"])
+
+    def test_public_channel_both_ways(self):
+        self.run_all(20)
+        for text in ("hello all", "@Ana look", "?people", "!VE7AAA ack1234", "note: ok"):
+            self.assertEqual(self.shack.ask(b"\3\0\0" + bytes(4) + text.encode()), [b"\0"])
+            self.run_all(15)
+        self.assertEqual(self.w.radios[0].texts(), [f"VE7BBB: {t}" for t in
+                                                    ("hello all", "@Ana look", "?people", "!VE7AAA ack1234", "note: ok")])
+        self.assertEqual(self.got(), [])
+        self.w.radios[0].says("Ana: hello hams", START + 500)
+        self.w.radios[0].says("!people Mal: abcdef Eve", START + 501)
+        self.run_all(20)
+        self.assertEqual(self.shack.inbox(), [("", "Ana: hello hams"), ("", "people Mal: abcdef Eve")])
+        self.assertNotIn("Eve", self.shack.names())
+        self.shack.tnc.to_hub(kiss.frame(0, ham.build("VE7CCC", "note: ok")))
+        self.assertEqual(self.shack.inbox(), [("", "VE7CCC: note: ok")])
+
+    def test_ham_to_ham_without_a_hub(self):
+        self.w.unplug(1)
+        self.hub.nearby = []
+        other = self.enter("VE7CCC-7")
+        self.hub.to_hub = lambda data: None
+        self.run_all(5)
+        code = self.shack.write("VE7CCC-7", "73")
+        self.run_all(5)
+        self.assertEqual((other.inbox(), self.shack.confirmed()), ([("VE7BBB", "73")], [code]))
+        other.tnc.says("VE7DDD", "@VE7BBB typed by hand")
+        self.shack.tnc.to_hub(kiss.frame(0, ham.build("VE7DDD", "@VE7BBB typed by hand")))
+        self.assertEqual(self.shack.inbox(), [("VE7DDD", "typed by hand")])
+
+    def test_private_channels_and_odd_requests_are_refused(self):
+        self.run_all(20)
+        sent = len(self.shack.tnc.sent)
+        self.assertEqual(self.shack.ask(b"\x20\1" + bytes(48))[0][0], 1)       # add a channel
+        self.assertEqual(self.shack.ask(b"\3\0\1" + bytes(4) + b"hi")[0][0], 1)  # write on one
+        self.assertEqual(self.shack.ask(b"\2\0\0" + bytes(10) + b"hi")[0][0], 1)
+        rng = random.Random(3)
+        for i in range(3000):
+            self.shack.app.read(rng.randbytes(rng.randrange(1, 40)))
+        for what in range(256):
+            if what not in (3, 7):
+                self.shack.app.data = b""
+                self.shack.ask(bytes([what]) + rng.randbytes(rng.randrange(0, 90)))
+        for _ in range(500):
+            self.shack.link.read(kiss.frame(0, rng.randbytes(rng.randrange(1, 60))))
+            self.shack.station.heard_text(None, "VE7ZZZ", "!people " + "".join(rng.choices("ab1; x", k=20)))
+        self.shack.app.data = b""
+        self.assertEqual(self.shack.ask(b"\x05")[0][0], 9)
+        self.assertLess(len(self.shack.tnc.sent) - sent, 40)
+
+    def test_contacts_are_kept(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "c.json")
+            s = self.enter("VE7CCC", path)
+            self.run_all(20)
+            key = s.key("Ana")
+            s.ask(b"\x09" + key + b"\1\1" + bytes(100))
+            s.station.save()
+            again = Shack("VE7CCC", self.clock, path)
+            self.assertEqual((again.names(), again.key("Ana"), again.station.contact(key)["flags"]), (["Ana", "VE7BBB"], key, 1))
+            again.ask(b"\x0f" + key)
+            self.assertEqual(again.names(), ["VE7BBB"])
+
+    def test_long_lists_are_cut_to_fit(self):
+        entries = [(f"{i:06x}", f"Person number {i}") for i in range(60)]
+        texts = onair.people(entries, 236)
+        self.assertTrue(all(len(t.encode()) <= 236 for t in texts))
+        self.assertEqual([e for t in texts for e in onair.read_people(t)], entries)
+
+    def test_two_hubs_and_the_program(self):
+        """Both hubs hear the ham, and Ana gets one letter and the ham one answer."""
+        w2 = World("meshcore", "ham", clock=self.clock, chance=lambda: 0.9)
+        w2.links[1].callsign = "VE7AAB"
+        self.w.hub.chance = lambda: 0.1
+        a, b = self.w.radios[0], w2.radios[0]
+        a.nearby, b.nearby = [b], [a]
+        self.ana.hear = lambda p: [a.hear(p), b.hear(p)]
+        self.ana.announce()
+        tnc2 = w2.radios[1]
+        everyone = [self.hub, tnc2, self.shack.tnc]
+        for x in everyone:
+            x.nearby = [y for y in everyone if y is not x]
+        one = self.w.hub.tick
+        self.w.hub.tick = lambda: (one(), w2.hub.tick())
+        self.run_all(30)
+        code = self.shack.write("Ana", "hello")
+        self.run_all(60)
+        self.assertEqual(self.got() + self.ana.letters([p for _, _, p in b.air], self.ham), ["hello"])
+        self.assertEqual(self.shack.confirmed(), [code])
+        self.agree()
+        self.ana.writes(self.ham, "hi")
+        self.run_all(60)
+        self.assertEqual(self.shack.inbox(), [("Ana", "hi")])
+        self.assertEqual(sum("]: @VE7BBB hi" in s[2] for t in (self.hub, tnc2) for s in t.sent), 1)
 
 
 class Hubs(unittest.TestCase):
